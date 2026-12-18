@@ -1,10 +1,10 @@
 package rp.clientinspector.action;
 
+import com.mojang.authlib.GameProfile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.UserBanListEntry;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
@@ -110,7 +110,7 @@ public final class ActionExecutor {
 	}
 
 	private static void ban(MinecraftServer server, ClientSession session, String reason, String source) {
-		NameAndId entry = new NameAndId(session.uuid(), session.name());
+		GameProfile entry = new GameProfile(session.uuid(), session.name());
 		if (server.getPlayerList().getBans().isBanned(entry)) {
 			return;
 		}

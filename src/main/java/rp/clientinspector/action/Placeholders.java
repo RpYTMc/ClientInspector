@@ -1,6 +1,6 @@
 package rp.clientinspector.action;
 
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import rp.clientinspector.rules.ModPattern;
 import rp.clientinspector.rules.Rule;
 import rp.clientinspector.session.ClientSession;

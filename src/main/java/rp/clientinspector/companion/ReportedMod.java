@@ -1,6 +1,6 @@
 package rp.clientinspector.companion;
 
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One entry of a client's mod list as the client part reports it.

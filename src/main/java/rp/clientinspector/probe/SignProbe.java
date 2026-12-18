@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.detect.Detector;
@@ -123,7 +123,7 @@ public final class SignProbe implements ProbeRunner {
 			finish(player.getUUID(), p, false);
 			return;
 		}
-		ServerLevel world = player.level();
+		ServerLevel world = player.serverLevel();
 		BlockPos pos = choosePosition(player, world);
 		BlockState original = world.getBlockState(pos);
 		BlockState signState = Blocks.OAK_SIGN.defaultBlockState();
@@ -193,8 +193,8 @@ public final class SignProbe implements ProbeRunner {
 	private BlockPos choosePosition(ServerPlayer player, ServerLevel world) {
 		BlockPos feet = player.blockPosition();
 		int offset = config.get().probe.y_offset;
-		int minY = world.getMinY() + 1;
-		int maxY = world.getMaxY() - 1;
+		int minY = world.getMinBuildHeight() + 1;
+		int maxY = world.getMaxBuildHeight() - 2;
 		BlockPos fallback = null;
 		for (int attempt = 0; attempt < 12; attempt++) {
 			int delta = attempt % 2 == 0 ? -(attempt / 2) : (attempt + 1) / 2;

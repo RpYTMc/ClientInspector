@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "rp.clientinspector.test.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [
+		"DedicatedServerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

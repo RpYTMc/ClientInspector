@@ -3,7 +3,7 @@ package rp.clientinspector.client;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModOrigin;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.companion.ReportedMod;
 

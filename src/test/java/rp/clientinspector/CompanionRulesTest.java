@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The client part's rule conditions, the cross-check against the probe, and the rules.json upgrade. */
 class CompanionRulesTest {
-	private static final Set<String> FABRIC_CHANNELS = Set.of("c:register", "fabric:registry/sync", "clientinspector:hello");
+	private static final Set<String> FABRIC_CHANNELS = Set.of("c:register", "fabric:registry/sync/direct", "clientinspector:hello");
 	/** What an honest client with the jar and nothing else reports. */
 	private static final Set<String> PLAIN_REPORT = Set.of("clientinspector", "fabric-api", "fabricloader", "java", "minecraft");
 

@@ -18,8 +18,8 @@ dependencies {
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	// Permissions API (LuckPerms-compatible), bundled jar-in-jar. Its Gradle metadata pins a
-	// fabric-api BOM from 0.139.4; exclude it so the project's fabric-api stays authoritative.
+	// Permissions API (LuckPerms-compatible), bundled jar-in-jar. Its metadata pins an old fabric-api
+	// BOM; exclude it so the project's fabric-api stays authoritative.
 	include(modImplementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}") {
 		exclude group: "net.fabricmc.fabric-api"
 	})
@@ -31,15 +31,48 @@ dependencies {
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
-// Client game test: a real client joins an in-process dedicated server and the probe must resolve
-// a vanilla key. Run with ./gradlew runClientGameTest (opens a game window).
-fabricApi {
-	configureTests {
-		createSourceSet = true
-		modId = "clientinspector-test"
-		enableGameTests = false
-		enableClientGameTests = true
-		eula = true
+// Client game test: a real client starts a dedicated server in its own process, joins it and the probe
+// must resolve a vanilla key (src/gametest). Fabric API has no client game test module for 1.21.1, so
+// the test brings its own small driver (ClientTestDriver) and is wired up here by hand.
+// Run with ./gradlew runClientGameTest (opens a game window).
+sourceSets {
+	gametest {
+		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+	}
+}
+
+loom {
+	mods {
+		"clientinspector" {
+			sourceSet sourceSets.main
+		}
+		"clientinspector-test" {
+			sourceSet sourceSets.gametest
+		}
+	}
+
+	runs {
+		clientGameTest {
+			inherit client
+			name = "Client Game Test"
+			source sourceSets.gametest
+			runDir = "build/run/clientGameTest"
+			programArgs "--username", "Player0"
+			// The game version the client part must report: the one this build runs.
+			vmArg "-Dclientinspector.test.minecraft=${project.minecraft_version}"
+		}
+	}
+}
+
+// Every test run starts from an empty game folder: new worlds, the config the test writes, no old logs.
+// The test's dedicated server needs the EULA accepted, as Loom's "eula = true" does on the other branches.
+def clientGameTestRunDir = layout.buildDirectory.dir("run/clientGameTest").get().asFile
+tasks.matching { it.name == "runClientGameTest" }.configureEach {
+	doFirst {
+		clientGameTestRunDir.deleteDir()
+		clientGameTestRunDir.mkdirs()
+		new File(clientGameTestRunDir, "eula.txt").setText("eula=true\n", "UTF-8")
 	}
 }
 

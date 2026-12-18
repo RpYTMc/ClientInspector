@@ -1,6 +1,6 @@
 package rp.clientinspector.rules;
 
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.Set;

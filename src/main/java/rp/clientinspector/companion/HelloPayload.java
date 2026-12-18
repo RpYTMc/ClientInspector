@@ -3,7 +3,7 @@ package rp.clientinspector.companion;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import rp.clientinspector.ClientInspector;
 
 import java.util.UUID;
@@ -18,7 +18,7 @@ import java.util.UUID;
  * @param downloadUrl where players get the jar, informational
  */
 public record HelloPayload(int protocol, UUID nonce, String mode, String downloadUrl) implements CustomPacketPayload {
-	public static final CustomPacketPayload.Type<HelloPayload> ID = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ClientInspector.MOD_ID, "hello"));
+	public static final CustomPacketPayload.Type<HelloPayload> ID = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ClientInspector.MOD_ID, "hello"));
 	public static final StreamCodec<FriendlyByteBuf, HelloPayload> CODEC = StreamCodec.ofMember(HelloPayload::write, HelloPayload::read);
 
 	public HelloPayload {

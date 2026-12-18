@@ -5,12 +5,14 @@
 	"name": "Client Inspector client game test",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": [
+		"client": [
 			"rp.clientinspector.test.ProbeClientGameTest"
 		]
 	},
+	"mixins": [
+		"clientinspector-test.mixins.json"
+	],
 	"depends": {
-		"clientinspector": "*",
-		"fabric-client-gametest-api-v1": "*"
+		"clientinspector": "*"
 	}
 }

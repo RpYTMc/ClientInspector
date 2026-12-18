@@ -1,6 +1,6 @@
 package rp.clientinspector.session;
 
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import rp.clientinspector.companion.ReportPayload;
 import rp.clientinspector.companion.ReportedMod;
 import rp.clientinspector.rules.CompanionState;

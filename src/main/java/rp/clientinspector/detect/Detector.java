@@ -5,13 +5,12 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.server.players.NameAndId;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.PermissionGate;
@@ -196,11 +195,11 @@ public final class Detector {
 		}
 		Connection connection = connection(handler);
 		GameProfile profile = handler.getOwner();
-		ClientSession session = sessions.getOrCreate(connection, profile.id(), profile.name(), address(connection));
+		ClientSession session = sessions.getOrCreate(connection, profile.getId(), profile.getName(), address(connection));
 		if (session.isPlaceholder()) {
-			session.promote(profile.id(), profile.name());
+			session.promote(profile.getId(), profile.getName());
 		}
-		if (server.getPlayerList().isOp(new NameAndId(profile))) {
+		if (server.getPlayerList().isOp(profile)) {
 			session.setBypass(true);
 			return;
 		}
@@ -214,7 +213,7 @@ public final class Detector {
 	}
 
 	/** Server thread (Fabric schedules the event); the client's configuration-phase channel list. */
-	public void onConfigChannels(ServerConfigurationPacketListenerImpl handler, List<Identifier> channels) {
+	public void onConfigChannels(ServerConfigurationPacketListenerImpl handler, List<ResourceLocation> channels) {
 		Connection connection = connection(handler);
 		if (dormant || !handler.isAcceptingMessages()) {
 			return;
@@ -354,7 +353,7 @@ public final class Detector {
 		scheduler.schedule(server.getTickCount() + delay, () -> settle(scheduled));
 	}
 
-	public void onPlayRegister(ServerGamePacketListenerImpl handler, List<Identifier> channels) {
+	public void onPlayRegister(ServerGamePacketListenerImpl handler, List<ResourceLocation> channels) {
 		ClientSession session = sessions.get(connection(handler));
 		if (session == null) {
 			return;
@@ -379,7 +378,7 @@ public final class Detector {
 		});
 	}
 
-	public void onPlayUnregister(ServerGamePacketListenerImpl handler, List<Identifier> channels) {
+	public void onPlayUnregister(ServerGamePacketListenerImpl handler, List<ResourceLocation> channels) {
 		ClientSession session = sessions.get(connection(handler));
 		if (session != null) {
 			session.removePlayChannels(ids(channels));
@@ -645,9 +644,9 @@ public final class Detector {
 		return s.startsWith("/") ? s.substring(1) : s;
 	}
 
-	private static List<String> ids(Iterable<Identifier> identifiers) {
+	private static List<String> ids(Iterable<ResourceLocation> identifiers) {
 		List<String> out = new ArrayList<>();
-		for (Identifier id : identifiers) {
+		for (ResourceLocation id : identifiers) {
 			out.add(id.toString());
 		}
 		return out;

@@ -18,19 +18,19 @@ class CanaryCheckTest {
 	@Test
 	void honestFabricClientResolvesItsCanary() {
 		assertEquals(List.of(), CanaryCheck.unresolvedCanaries(canaries,
-				Set.of("fabric:registry/sync"), Set.of("pack.source.fabricmod"), matcher));
+				Set.of("fabric:registry/sync/direct"), Set.of("pack.source.fabricmod"), matcher));
 	}
 
 	@Test
 	void filteredClientEchoesTheCanaryRaw() {
 		assertEquals(List.of("pack.source.fabricmod"), CanaryCheck.unresolvedCanaries(canaries,
-				Set.of("fabric:registry/sync", "fabric-screen-handler-api-v1:open_screen"), Set.of("key.jump"), matcher));
+				Set.of("fabric:registry/sync/direct", "fabric-screen-handler-api-v1:open_screen"), Set.of("key.jump"), matcher));
 	}
 
 	@Test
 	void canaryOnlyAppliesWhenItsModIsPresent() {
 		assertEquals(List.of(), CanaryCheck.unresolvedCanaries(canaries, Set.of(), Set.of(), matcher));
 		assertEquals(List.of("key.push_to_talk"), CanaryCheck.unresolvedCanaries(canaries,
-				Set.of("fabric:registry/sync", "voicechat:secret"), Set.of("pack.source.fabricmod"), matcher));
+				Set.of("fabric:registry/sync/direct", "voicechat:secret"), Set.of("pack.source.fabricmod"), matcher));
 	}
 }

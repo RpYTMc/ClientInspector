@@ -4,7 +4,7 @@ import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import rp.clientinspector.ClientInspector;
 
 import java.util.ArrayList;
@@ -26,7 +26,7 @@ import java.util.UUID;
  */
 public record ReportPayload(int protocol, UUID nonce, String loaderVersion, String gameVersion, List<ReportedMod> mods,
 		boolean truncated) implements CustomPacketPayload {
-	public static final CustomPacketPayload.Type<ReportPayload> ID = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ClientInspector.MOD_ID, "report"));
+	public static final CustomPacketPayload.Type<ReportPayload> ID = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ClientInspector.MOD_ID, "report"));
 	public static final StreamCodec<FriendlyByteBuf, ReportPayload> CODEC = StreamCodec.ofMember(ReportPayload::write, ReportPayload::read);
 
 	private static final int SHA256_BYTES = 32;

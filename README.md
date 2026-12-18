@@ -1,6 +1,6 @@
 # Client Inspector
 
-Server-side Fabric mod for Minecraft 1.21.11 that fingerprints every joining client and alerts,
+Server-side Fabric mod for Minecraft 1.21.1 (1.21 and 1.21.1) that fingerprints every joining client and alerts,
 kicks or bans by rules you control. **Nothing is required on the client.** Vanilla players can
 join; modded players are inspected on the way in. Players who also put the same jar in their
 client report their full mod list while joining (the optional [client part](#client-part-optional)),
@@ -115,7 +115,7 @@ What it cannot do:
 
 ## Install
 
-1. Fabric Loader 0.18.4+ and Fabric API for 1.21.11 in the server's `mods/` folder.
+1. Fabric Loader 0.18.4+ and Fabric API for 1.21.1 in the server's `mods/` folder.
 2. Drop `clientinspector-<version>.jar` next to them. LuckPerms is optional but recommended for permissions.
 3. Start the server once. `config/clientinspector/config.json` and `config/clientinspector/rules.json` are created.
 4. Give your staff `clientinspector.alerts` (op level 2 by default) and yourself `clientinspector.admin`.

@@ -1,0 +1,85 @@
+# Releases Client Inspector with ./gradlew publishMods (the publishMods block in build.gradle).
+#
+# - Pushing a tag made of "v" and mod_version from gradle.properties with '+' written as '-',
+#   such as v0.2.0-mc26.4: the jar goes to Modrinth, CurseForge and a new GitHub release.
+# - Started by hand (Actions tab, "Run workflow", pick the branch) with "publish_to_stores"
+#   ticked: the jar of that branch goes to Modrinth and CurseForge only. No GitHub release is
+#   created or changed. This is for a version whose GitHub release already exists.
+# - Started by hand without it: a dry run. Nothing is uploaded; what would be is kept as the
+#   artifact "publish-dry-run".
+#
+# Needs the repository secrets MODRINTH_TOKEN and CURSEFORGE_TOKEN.
+
+name: release
+on:
+  push:
+    tags: ['v*-mc*']
+  workflow_dispatch:
+    inputs:
+      publish_to_stores:
+        description: 'Upload to Modrinth and CurseForge (no GitHub release). Off: dry run, nothing is uploaded.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v4
+      - name: validate gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+      - name: setup jdk
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: check the tag matches mod_version
+        if: github.event_name == 'push'
+        run: |
+          expected="v$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r' | tr '+' '-')"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match mod_version in gradle.properties (expected tag $expected)."
+            exit 1
+          fi
+      - name: check the publishing secrets
+        if: github.event_name == 'push' || inputs.publish_to_stores
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          if [ -z "$MODRINTH_TOKEN" ] || [ -z "$CURSEFORGE_TOKEN" ]; then
+            echo "::error::Add MODRINTH_TOKEN and CURSEFORGE_TOKEN as repository secrets (Settings, Secrets and variables, Actions)."
+            exit 1
+          fi
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: build and publish to Modrinth, CurseForge and GitHub
+        if: github.event_name == 'push'
+        run: ./gradlew build publishMods --no-daemon
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: build and publish to Modrinth and CurseForge only
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_stores
+        run: ./gradlew build publishModrinth publishCurseforge --no-daemon
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          # These two tasks do not use it, but build.gradle makes everything a dry run while any of the three tokens is missing.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: build and dry run
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish_to_stores
+        run: ./gradlew build publishMods --no-daemon
+        env:
+          PUBLISH_DRY_RUN: 'true'
+      - name: keep the dry run output
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish_to_stores
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish-dry-run
+          path: build/publishMods/

@@ -7,11 +7,20 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.server.level.ServerPlayer;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.PermissionGate;
+import rp.clientinspector.companion.CompanionPolicy;
+import rp.clientinspector.companion.HelloPayload;
 import rp.clientinspector.companion.ReportPayload;
 import rp.clientinspector.companion.ReportedMod;
 import rp.clientinspector.probe.ProbeKey;
@@ -33,13 +42,16 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * End to end: a real 1.21.11 client joins an in-process dedicated server running Client Inspector. The
  * brand and the Fabric API channels must be captured, the join probe must come back REPLIED with
  * every hack-client key echoed unresolved, and a self-test probe must resolve the vanilla key
  * {@code key.jump} (the client translates it, so the reply differs from the key). The client has the
- * jar too, so the client part must have reported its mod list during the configuration phase.
+ * jar too, so the client part must have reported its mod list during the configuration phase. Then the
+ * server switches to required mode and the same client, now without the client part, must be refused
+ * before it reaches the world.
  */
 public final class ProbeClientGameTest implements FabricClientGameTest {
 	/** The default rules 0.2.0 adds; a 0.1.x rules.json lacks them. */
@@ -55,6 +67,8 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 		OfflinePermissionCheckEvent.EVENT.register((uuid, permission) -> PermissionGate.BYPASS.equals(permission)
 				? CompletableFuture.supplyAsync(() -> TriState.DEFAULT, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS))
 				: CompletableFuture.completedFuture(TriState.DEFAULT));
+		AtomicInteger joins = new AtomicInteger();
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> joins.incrementAndGet());
 		Properties properties = new Properties();
 		properties.setProperty("pause-when-empty-seconds", "1");
 		try (TestDedicatedServerContext server = context.worldBuilder().createServer(properties)) {
@@ -136,9 +150,38 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 				check(tested.resolvedKeys().contains("key.jump"), "key.jump should be in the resolved set");
 				check(tested.matchedRules().isEmpty(), "self-test must not match a rule: " + tested.matchedRules());
 			}
+
+			// 4. Required mode: the same client without the client part (its hello receiver is gone, so it no
+			// longer announces the channel) is refused in the configuration phase. The server is empty and
+			// paused again and the bypass lookup is late again, so the refusal comes out of the bypass wait:
+			// no player may exist at any point and the join event must never fire.
+			check(joins.get() == 1, "the first connection should have fired the join event once, not " + joins.get());
+			server.runOnServer(s -> ClientInspector.detector().config().companion.mode = ClientInspectorConfig.CompanionMode.REQUIRED);
+			context.runOnClient(client -> ClientConfigurationNetworking.unregisterGlobalReceiver(HelloPayload.ID));
+			context.waitTicks(60);
+			int pausedAgainAt = server.computeOnServer(s -> s.getTickCount());
+			context.waitTicks(20);
+			check(server.computeOnServer(s -> s.getTickCount()) == pausedAgainAt, "the empty server should have paused again before the refused join");
+			String address = "localhost:" + server.computeOnServer(s -> s.getPort());
+			String playerName = context.computeOnClient(client -> client.getUser().getName());
+			context.runOnClient(client -> ConnectScreen.startConnecting(client.screen, client, ServerAddress.parseString(address),
+					new ServerData("localhost", address, ServerData.Type.OTHER), false, null));
+			context.waitForScreen(DisconnectedScreen.class);
+			String shown = context.computeOnClient(client -> client.screen.getNarrationMessage().getString());
+			String refusal = server.computeOnServer(s -> CompanionPolicy.refusal(ClientInspector.detector().config().companion, playerName).getString());
+			ClientInspector.LOGGER.info("[gametest] required mode: joins={} players={} sessions={} client shown '{}'", joins.get(),
+					server.computeOnServer(s -> s.getPlayerCount()), server.computeOnServer(s -> ClientInspector.detector().sessions().size()),
+					shown.replace('\n', ' '));
+			check(refusal.contains("https://"), "the refusal should carry the download address: " + refusal);
+			check(shown.contains(refusal), "the refused client should be shown '" + refusal + "' but saw '" + shown + "'");
+			check(context.computeOnClient(client -> client.level == null), "a refused client must not have a world");
+			check(joins.get() == 1, "a refused client must never reach the join event, joins=" + joins.get());
+			check(server.computeOnServer(s -> s.getPlayerCount()) == 0, "a refused client must not become a player");
+			waitUntil(context, server, "the refused connection to be forgotten", 100, s -> ClientInspector.detector().sessions().size() == 0);
+			context.setScreen(TitleScreen::new);
 		}
 
-		// 4. Singleplayer: a player who installed the jar for the client part is never inspected in their own world.
+		// 5. Singleplayer: a player who installed the jar for the client part is never inspected in their own world.
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
 			singleplayer.getClientWorld().waitForChunksRender();
 			context.waitTicks(40);

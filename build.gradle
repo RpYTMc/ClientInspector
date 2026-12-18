@@ -1,6 +1,7 @@
 plugins {
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 	id 'maven-publish'
+	id 'me.modmuss50.mod-publish-plugin' version '2.2.1'
 }
 
 version = project.mod_version
@@ -83,4 +84,81 @@ publishing {
 	}
 	repositories {
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Releasing (see README.md, "Releasing"): pushing a tag such as v0.3.0-mc1.21.11 runs
+// .github/workflows/release.yml, which calls ./gradlew publishMods. That uploads the jar to
+// Modrinth, CurseForge and a GitHub release, with the top section of CHANGELOG.md as the
+// release notes. Without all three tokens, or with PUBLISH_DRY_RUN=true, it is a dry run:
+// nothing is uploaded and the files that would be are copied to build/publishMods.
+// ---------------------------------------------------------------------------
+
+// The first "## " section of the changelog. Its heading has to be the one of the version being released.
+static String changelogSection(File changelog, String version) {
+	def text = changelog.getText("UTF-8").normalize()
+	def matcher = text =~ /(?ms)^(## .*?)(?=^## |\z)/
+	if (!matcher.find()) {
+		throw new GradleException("CHANGELOG.md has no '## ' section")
+	}
+	def section = matcher.group(1).trim()
+	def heading = section.readLines()[0]
+	def expected = "## " + version
+	if (heading != expected && !heading.startsWith(expected + " ")) {
+		throw new GradleException("The top section of CHANGELOG.md is '" + heading + "', but releasing " + version
+				+ " needs a top section whose heading starts with '" + expected + "'")
+	}
+	return section
+}
+
+def releaseVersion = project.mod_version.tokenize("+")[0]
+def releaseTag = "v" + project.mod_version.replace("+", "-")
+def releaseMinecraftVersions = project.publish_minecraft_versions.split(",").collect { it.trim() }
+def changelogFile = file("CHANGELOG.md")
+def missingToken = ["MODRINTH_TOKEN", "CURSEFORGE_TOKEN", "GITHUB_TOKEN"].any { !System.getenv(it) }
+
+publishMods {
+	// The release jar, the one that nests fabric-permissions-api.
+	file = remapJar.archiveFile
+	displayName = "Client Inspector ${project.mod_version}"
+	version = project.mod_version
+	type = STABLE
+	modLoaders.add("fabric")
+	changelog = providers.provider { changelogSection(changelogFile, releaseVersion) }
+	dryRun = missingToken || System.getenv("PUBLISH_DRY_RUN") == "true"
+
+	modrinth {
+		accessToken = providers.environmentVariable("MODRINTH_TOKEN")
+		projectId = "6H4nPosE"
+		minecraftVersions.addAll(releaseMinecraftVersions)
+		requires("fabric-api")
+		optional("luckperms")
+	}
+
+	curseforge {
+		accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
+		projectId = "1781443"
+		projectSlug = "client-inspector-for-fabric"
+		minecraftVersions.addAll(releaseMinecraftVersions)
+		// The Java level the classes are compiled for (options.release), not the toolchain.
+		javaVersions.add(tasks.named("compileJava").flatMap { it.options.release }.map { JavaVersion.toVersion(it) })
+		// Listed as Server + Client: the server needs it, and so do the clients of a server in required mode.
+		client = true
+		server = true
+		requires("fabric-api")
+		optional("luckperms")
+	}
+
+	github {
+		accessToken = providers.environmentVariable("GITHUB_TOKEN")
+		repository = "RpYTMc/ClientInspector"
+		tagName = releaseTag
+		// Where the tag is made when it does not exist yet.
+		commitish = project.publish_branch
+	}
+}
+
+// With "./gradlew build publishMods" nothing is uploaded before the build and its tests are through.
+tasks.withType(me.modmuss50.mpp.PublishModTask).configureEach {
+	mustRunAfter tasks.named("build")
 }

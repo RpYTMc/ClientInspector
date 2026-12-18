@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 
 /**
- * The only class that references the permissions API (jar-in-jarred fabric-permissions-api 0.6.1).
+ * The only class that references the permissions API (jar-in-jarred fabric-permissions-api 0.7.2).
  * Without a provider (LuckPerms etc.) the checks fall back to the given defaults.
  */
 public final class PermissionGate {

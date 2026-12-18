@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuleMatcherTest {
-	/** What a stock Fabric API 0.141.x client registers, per the Fabric API 1.21.11 sources. */
+	/** What a stock Fabric API 0.155.x client registers on 26.1, as the client game test sees it. */
 	private static final Set<String> FABRIC_API_BASELINE = Set.of(
 			"c:version", "c:register", "fabric:registry/sync", "fabric:custom_ingredient_sync",
-			"fabric:extended_block_state_particle_effect_sync", "fabric:accepted_attachments_v1",
-			"fabric:attachment_sync_v1", "fabric:recipe_sync", "fabric-screen-handler-api-v1:open_screen");
+			"fabric:extended_block_particle_option_sync", "fabric:accepted_attachments_v1",
+			"fabric:attachment_sync_v1", "fabric:recipe_sync", "fabric-menu-api-v1:open_screen");
 
 	private final RuleMatcher matcher = new RuleMatcher();
 	private final List<Rule> defaults = DefaultRules.create();
@@ -167,7 +167,7 @@ class RuleMatcherTest {
 		assertTrue(ChannelPattern.of("lunar").matches("lunar:apollo"));
 		assertTrue(ChannelPattern.of("lunar:*").matches("LUNAR:APOLLO"));
 		assertFalse(ChannelPattern.of("lunar").matches("lunarclient:pm"));
-		assertTrue(ChannelPattern.of("fabric-*:*").matches("fabric-screen-handler-api-v1:open_screen"));
+		assertTrue(ChannelPattern.of("fabric-*:*").matches("fabric-menu-api-v1:open_screen"));
 		assertFalse(ChannelPattern.of("fabric-*:*").matches("fabric:registry/sync"));
 		assertTrue(ChannelPattern.of("xaerominimap:main").matches("xaerominimap:main"));
 		assertFalse(ChannelPattern.of("xaerominimap:main").matches("xaerominimap:main2"));

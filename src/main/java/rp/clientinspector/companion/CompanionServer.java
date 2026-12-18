@@ -106,7 +106,7 @@ public final class CompanionServer {
 		public void start(Consumer<Packet<?>> sender) {
 			ClientInspectorConfig cfg = config.get();
 			pending.put(connection, this);
-			sender.accept(ServerConfigurationNetworking.createS2CPacket(
+			sender.accept(ServerConfigurationNetworking.createClientboundPacket(
 					new HelloPayload(CompanionProtocol.VERSION, nonce, cfg.companion.mode.id(), cfg.companion.download_url)));
 			ServerQueue.afterTicks(server, cfg.companion.timeout_ticks, () -> finish(null));
 		}

@@ -1,6 +1,6 @@
 # Client Inspector
 
-Server-side Fabric mod for Minecraft 1.21.11 that fingerprints every joining client and alerts,
+Server-side Fabric mod for Minecraft 26.1 (26.1 to 26.1.2) that fingerprints every joining client and alerts,
 kicks or bans by rules you control. **Nothing is required on the client.** Vanilla players can
 join; modded players are inspected on the way in. Players who also put the same jar in their
 client report their full mod list while joining (the optional [client part](#client-part-optional)),
@@ -115,7 +115,7 @@ What it cannot do:
 
 ## Install
 
-1. Fabric Loader 0.18.4+ and Fabric API for 1.21.11 in the server's `mods/` folder.
+1. Java 25, Fabric Loader and Fabric API for 26.1 in the server's `mods/` folder.
 2. Drop `clientinspector-<version>.jar` next to them. LuckPerms is optional but recommended for permissions.
 3. Start the server once. `config/clientinspector/config.json` and `config/clientinspector/rules.json` are created.
 4. Give your staff `clientinspector.alerts` (op level 2 by default) and yourself `clientinspector.admin`.
@@ -267,7 +267,7 @@ configuration from other anticheats is included.
 ./gradlew build
 ```
 
-Java 21, Fabric Loom. The jar is in `build/libs/`; one jar serves both the server and the client
+Java 25, Fabric Loom. The jar is in `build/libs/`; one jar serves both the server and the client
 part. Unit tests cover the rule matcher, channel patterns, brand normalisation, the probe
 evaluation, the client part's wire format and size cap, the cross-check, the required-mode
 decisions and the `rules.json` upgrade.

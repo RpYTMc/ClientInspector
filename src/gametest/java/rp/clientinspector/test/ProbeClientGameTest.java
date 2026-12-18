@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * End to end: a real 1.21.11 client joins an in-process dedicated server running Client Inspector. The
+ * End to end: a real 26.1.2 client joins an in-process dedicated server running Client Inspector. The
  * brand and the Fabric API channels must be captured, the join probe must come back REPLIED with
  * every hack-client key echoed unresolved, and a self-test probe must resolve the vanilla key
  * {@code key.jump} (the client translates it, so the reply differs from the key). The client has the
@@ -86,7 +86,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 			context.waitTicks(20);
 			check(server.computeOnServer(s -> s.getTickCount()) == pausedAt, "the empty server should have paused before the join");
 			try (TestServerConnection connection = server.connect()) {
-				connection.getClientWorld().waitForChunksRender();
+				connection.getClientLevel().waitForChunksRender();
 
 				// 1. Join probe: delay_ticks + jitter_ticks is at most 100 ticks by default.
 				waitUntil(context, server, "join probe", 600, s -> session(s).probe() != ProbeState.NOT_RUN
@@ -99,7 +99,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 
 				check("fabric".equals(brand), "brand should be 'fabric' but was " + brand);
 				check(channels.contains("fabric:registry/sync"), "configuration channels should include fabric:registry/sync: " + channels);
-				check(channels.contains("fabric-screen-handler-api-v1:open_screen"), "play channels should include the screen handler channel: " + channels);
+				check(channels.contains("fabric-menu-api-v1:open_screen"), "play channels should include the menu channel: " + channels);
 				check(joined.probe() == ProbeState.REPLIED, "join probe should be REPLIED but was " + joined.probe());
 				check(!replies.isEmpty(), "join probe should have replies");
 				for (Map.Entry<String, String> e : replies.entrySet()) {
@@ -128,7 +128,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 				check(reported.containsKey("clientinspector"), "the report must list clientinspector: " + reported.keySet());
 				check(reported.containsKey("fabric-api"), "the report must list fabric-api: " + reported.keySet());
 				check(reported.containsKey("minecraft"), "the report must list minecraft: " + reported.keySet());
-				check(report != null && "1.21.11".equals(report.gameVersion()), "the report must carry the game version: " + report);
+				check(report != null && "26.1.2".equals(report.gameVersion()), "the report must carry the game version: " + report);
 				check(!report.truncated(), "a dev client's list must not be cut short");
 				check(reported.values().stream().anyMatch(m -> m.sha256() != null), "at least one mod jar must be hashed: " + reported.values());
 				check(joined.bypassResolved() && !joined.bypass(), "the late bypass answer must have been waited for");
@@ -183,7 +183,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 
 		// 5. Singleplayer: a player who installed the jar for the client part is never inspected in their own world.
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
-			singleplayer.getClientWorld().waitForChunksRender();
+			singleplayer.getClientLevel().waitForChunksRender();
 			context.waitTicks(40);
 			Boolean quiet = singleplayer.getServer().computeOnServer(s -> ClientInspector.detector().sessions().size() == 0
 					&& s.getCommands().getDispatcher().getRoot().getChild("clientinspector") == null);

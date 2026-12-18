@@ -24,7 +24,7 @@ class CanaryCheckTest {
 	@Test
 	void filteredClientEchoesTheCanaryRaw() {
 		assertEquals(List.of("pack.source.fabricmod"), CanaryCheck.unresolvedCanaries(canaries,
-				Set.of("fabric:registry/sync", "fabric-screen-handler-api-v1:open_screen"), Set.of("key.jump"), matcher));
+				Set.of("fabric:registry/sync", "fabric-menu-api-v1:open_screen"), Set.of("key.jump"), matcher));
 	}
 
 	@Test

@@ -30,8 +30,8 @@ public final class CompanionProtocol {
 
 	/** Both sides need both codecs: the server decodes the report, the client decodes the hello. */
 	public static void registerPayloads() {
-		PayloadTypeRegistry.configurationS2C().register(HelloPayload.ID, HelloPayload.CODEC);
-		PayloadTypeRegistry.configurationC2S().register(ReportPayload.ID, ReportPayload.CODEC);
+		PayloadTypeRegistry.clientboundConfiguration().register(HelloPayload.ID, HelloPayload.CODEC);
+		PayloadTypeRegistry.serverboundConfiguration().register(ReportPayload.ID, ReportPayload.CODEC);
 	}
 
 	/**

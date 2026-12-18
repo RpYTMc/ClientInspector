@@ -5,8 +5,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.S2CConfigurationChannelEvents;
-import net.fabricmc.fabric.api.networking.v1.S2CPlayChannelEvents;
+import net.fabricmc.fabric.api.networking.v1.ClientboundConfigurationChannelEvents;
+import net.fabricmc.fabric.api.networking.v1.ClientboundPlayChannelEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -60,14 +60,14 @@ public class ClientInspector implements ModInitializer {
 		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register(d::onBeforeConfigure);
 		ServerConfigurationConnectionEvents.CONFIGURE.register(d::onConfigure);
 		ServerConfigurationConnectionEvents.DISCONNECT.register((handler, server) -> d.onConfigDisconnect(handler));
-		S2CConfigurationChannelEvents.REGISTER.register((handler, sender, server, channels) -> d.onConfigChannels(handler, channels));
+		ClientboundConfigurationChannelEvents.REGISTER.register((handler, sender, server, channels) -> d.onConfigChannels(handler, channels));
 		ServerConfigurationNetworking.registerGlobalReceiver(ReportPayload.ID,
-				(payload, context) -> d.onReport(context.networkHandler(), payload, context.server()));
+				(payload, context) -> d.onReport(context.packetListener(), payload, context.server()));
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> d.onJoin(handler, server));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> d.onPlayDisconnect(handler));
-		S2CPlayChannelEvents.REGISTER.register((handler, sender, server, channels) -> d.onPlayRegister(handler, channels));
-		S2CPlayChannelEvents.UNREGISTER.register((handler, sender, server, channels) -> d.onPlayUnregister(handler, channels));
+		ClientboundPlayChannelEvents.REGISTER.register((handler, sender, server, channels) -> d.onPlayRegister(handler, channels));
+		ClientboundPlayChannelEvents.UNREGISTER.register((handler, sender, server, channels) -> d.onPlayUnregister(handler, channels));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 			if (environment.includeDedicated) {

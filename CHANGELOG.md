@@ -31,6 +31,9 @@ The client part: the same jar, installed on a client, reports that client's mod 
   until the LuckPerms bypass lookup has answered, so kicks and refusals happen before it reaches
   the world. Kicks decided at join now wait one tick: kicking inside the join event could leave a
   ghost player entity in the world.
+- Build for Minecraft 26.1, 26.1.1 and 26.1.2 (`0.2.0+mc26.1`, needs Java 25): same features,
+  config, rules, permissions and handshake as the 1.21.11 jar, so an existing config folder
+  carries over unchanged.
 
 Mod ids for the new rules were read from each mod's own `fabric.mod.json` (the jars of Meteor
 Client 1.21.11-76, Meteor Rejects 0.3, Freecam 1.3.6, Advanced XRay 21.11.0, OpSec 1.1.7.1 and

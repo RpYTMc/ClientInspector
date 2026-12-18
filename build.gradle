@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'maven-publish'
 }
 
@@ -14,13 +14,12 @@ base {
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Permissions API (LuckPerms-compatible), bundled jar-in-jar. Its Gradle metadata pins a
-	// fabric-api BOM from 0.139.4; exclude it so the project's fabric-api stays authoritative.
-	include(modImplementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}") {
+	// fabric-api BOM; exclude it so the project's fabric-api stays authoritative.
+	include(implementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}") {
 		exclude group: "net.fabricmc.fabric-api"
 	})
 
@@ -52,14 +51,14 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	it.options.release = 25
 }
 
 java {
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 test {

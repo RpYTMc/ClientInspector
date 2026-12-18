@@ -1,13 +1,31 @@
 # Client Inspector
 
-Server-side Fabric mod for Minecraft 1.21.11 that fingerprints every joining client and alerts,
-kicks or bans by rules you control. **Nothing is required on the client.** Vanilla players can
-join; modded players are inspected on the way in. Players who also put the same jar in their
-client report their full mod list while joining (the optional [client part](#client-part-optional)),
-and a server can make that mandatory.
+Server-side Fabric mod for Minecraft 1.21.1, 1.21.11 and 26.1 to 26.4 that fingerprints every
+joining client and alerts, kicks or bans by rules you control. **Nothing is required on the
+client.** Vanilla players can join; modded players are inspected on the way in. Players who also
+put the same jar in their client report their full mod list while joining (the optional
+[client part](#client-part-optional)), and a server can make that mandatory.
 
 It answers one question Grim and the other behaviour anticheats do not: *what client is this
 player actually running?*
+
+## Versions
+
+One jar per Minecraft version, each built from its own branch. This page describes the 1.21.11
+build; the README on each branch describes that build.
+
+| Minecraft | Jar | Java | Branch |
+|---|---|---|---|
+| 1.21, 1.21.1 | `+mc1.21.1.jar` | 21 | [`mc/1.21.1`](https://github.com/RpYTMc/ClientInspector/tree/mc/1.21.1) |
+| 1.21.11 | `+mc1.21.11.jar` | 21 | [`main`](https://github.com/RpYTMc/ClientInspector/tree/main) |
+| 26.1, 26.1.1, 26.1.2 | `+mc26.1.jar` | 25 | [`mc/26.1`](https://github.com/RpYTMc/ClientInspector/tree/mc/26.1) |
+| 26.2 | `+mc26.2.jar` | 25 | [`mc/26.2`](https://github.com/RpYTMc/ClientInspector/tree/mc/26.2) |
+| 26.3 | `+mc26.3.jar` | 25 | [`mc/26.3`](https://github.com/RpYTMc/ClientInspector/tree/mc/26.3) |
+| 26.4, 26.4.1 | `+mc26.4.jar` | 25 | [`mc/26.4`](https://github.com/RpYTMc/ClientInspector/tree/mc/26.4) |
+
+Every build needs Fabric Loader 0.18.4+ and Fabric API. Downloads:
+[CurseForge](https://www.curseforge.com/minecraft/mc-mods/client-inspector-for-fabric) or
+[GitHub releases](https://github.com/RpYTMc/ClientInspector/releases).
 
 ## What it looks at
 

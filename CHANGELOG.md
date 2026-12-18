@@ -31,7 +31,7 @@ The client part: the same jar, installed on a client, reports that client's mod 
   until the LuckPerms bypass lookup has answered, so kicks and refusals happen before it reaches
   the world. Kicks decided at join now wait one tick: kicking inside the join event could leave a
   ghost player entity in the world.
-- Build for Minecraft 26.1, 26.1.1 and 26.1.2 (`0.2.0+mc26.1`, needs Java 25): same features,
+- Build for Minecraft 26.2 (`0.2.0+mc26.2`, needs Java 25): same features,
   config, rules, permissions and handshake as the 1.21.11 jar, so an existing config folder
   carries over unchanged.
 

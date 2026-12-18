@@ -272,6 +272,20 @@ part. Unit tests cover the rule matcher, channel patterns, brand normalisation, 
 evaluation, the client part's wire format and size cap, the cross-check, the required-mode
 decisions and the `rules.json` upgrade.
 
+## Releasing
+
+GitHub Actions makes the release (`.github/workflows/release.yml`). Set `mod_version` in
+`gradle.properties`, put the new version's section at the top of `CHANGELOG.md` (its heading must
+start with `## ` and the version without the `+mc...` part, as in `## 0.2.0 - ...`), commit
+and push. Then push a tag that is `v` followed by `mod_version` with `+` written as `-`, for
+example `v0.2.0-mc26.2` for `0.2.0+mc26.2`. The workflow builds and tests the jar and
+uploads it to Modrinth, CurseForge and a new GitHub release, with that changelog section as the
+release notes. It needs the repository secrets `MODRINTH_TOKEN` and `CURSEFORGE_TOKEN`.
+
+Started by hand from the Actions tab, the workflow is a dry run that uploads nothing; with
+`publish_to_stores` ticked it uploads to Modrinth and CurseForge only, for a version that already
+has its GitHub release. `PUBLISH_DRY_RUN=true ./gradlew publishMods` is the same dry run locally.
+
 ## License
 
 MIT.

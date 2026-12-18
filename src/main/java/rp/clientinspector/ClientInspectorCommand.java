@@ -1,7 +1,6 @@
 package rp.clientinspector;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.LiteralCommandNode;
@@ -9,6 +8,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import rp.clientinspector.ClientInspectorConfig.CompanionMode;
@@ -39,14 +40,14 @@ public final class ClientInspectorCommand {
 				.then(Commands.literal("online").executes(ctx -> online(ctx, detector)))
 				.then(Commands.literal("rules").executes(ctx -> rules(ctx, detector)))
 				.then(Commands.literal("profile")
-						.then(Commands.argument("player", StringArgumentType.word())
-								.suggests((ctx, builder) -> {
-									for (String name : ctx.getSource().getServer().getPlayerList().getPlayerNamesArray()) {
+						.then(Commands.argument("player", StringArgument.word())
+								.suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
+									for (String name : server.getPlayerList().getPlayerNamesArray()) {
 										builder.suggest(name);
 									}
 									return builder.buildFuture();
-								})
-								.executes(ctx -> profile(ctx, detector, StringArgumentType.getString(ctx, "player")))))
+								}))
+								.executes(ctx -> profile(ctx, detector, StringArgument.getString(ctx, "player")))))
 				.then(Commands.literal("probe")
 						.then(Commands.argument("player", EntityArgument.player())
 								.executes(ctx -> probe(ctx, detector, false))

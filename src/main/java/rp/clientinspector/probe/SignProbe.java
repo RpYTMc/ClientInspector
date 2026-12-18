@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
@@ -129,11 +130,12 @@ public final class SignProbe implements ProbeRunner {
 		BlockState signState = Blocks.OAK_SIGN.defaultBlockState();
 		String nonce = nonce();
 
-		SignText text = new SignText();
+		SignText.Mutable lines = SignText.EMPTY.asMutable();
 		for (int i = 0; i < keys.size(); i++) {
-			text = text.setMessage(i, keys.get(i).toText());
+			lines.setLine(i, keys.get(i).toText());
 		}
-		text = text.setMessage(LINES - 1, Component.literal(nonce));
+		lines.setLine(LINES - 1, Component.literal(nonce));
+		SignText text = lines.asImmutable();
 
 		p.currentKeys = keys;
 		p.currentNonce = nonce;
@@ -144,7 +146,7 @@ public final class SignProbe implements ProbeRunner {
 			ClientboundBlockEntityDataPacket textPacket = signPacket(world, pos, signState, text);
 			nh.send(new ClientboundBlockUpdatePacket(pos, signState));
 			nh.send(textPacket);
-			nh.send(new ClientboundOpenSignEditorPacket(pos, true));
+			nh.send(new ClientboundOpenSignEditorPacket(pos, SignTextSlot.FRONT));
 			// Closing in the same tick removes the editor before a frame is drawn and makes the client send the lines.
 			nh.send(new ClientboundContainerClosePacket(0));
 			nh.send(new ClientboundBlockUpdatePacket(pos, original));
@@ -171,13 +173,13 @@ public final class SignProbe implements ProbeRunner {
 		RegistryOps<Tag> ops = world.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 		CompoundTag nbt = new CompoundTag();
 		nbt.put("front_text", encode(ops, front));
-		nbt.put("back_text", encode(ops, new SignText()));
+		nbt.put("back_text", encode(ops, SignText.EMPTY));
 		nbt.putBoolean("is_waxed", false);
 		return ClientboundBlockEntityDataPacket.create(carrier, (be, registries) -> nbt);
 	}
 
 	private static Tag encode(RegistryOps<Tag> ops, SignText text) {
-		DataResult<Tag> result = SignText.DIRECT_CODEC.encodeStart(ops, text);
+		DataResult<Tag> result = SignText.CODEC.encodeStart(ops, text);
 		return result.getOrThrow();
 	}
 
@@ -268,18 +270,18 @@ public final class SignProbe implements ProbeRunner {
 		}
 		List<ProbeKey> keys = p.currentKeys;
 		String nonce = p.currentNonce;
-		String[] lines = packet.getLines();
-		if (keys == null || nonce == null || lines == null || lines.length < LINES) {
+		List<String> lines = packet.lines();
+		if (keys == null || nonce == null || lines == null || lines.size() < LINES) {
 			return false;
 		}
-		String last = lines[LINES - 1] == null ? "" : lines[LINES - 1].strip();
+		String last = lines.get(LINES - 1) == null ? "" : lines.get(LINES - 1).strip();
 		if (!nonce.equals(last)) {
 			// Not our sign (or a stale reply from an earlier batch): leave it to vanilla.
 			return false;
 		}
 		synchronized (p.replies) {
 			for (int i = 0; i < keys.size() && i < KEYS_PER_SIGN; i++) {
-				p.replies.put(keys.get(i).label(), lines[i] == null ? "" : lines[i]);
+				p.replies.put(keys.get(i).label(), lines.get(i) == null ? "" : lines.get(i));
 			}
 		}
 		p.currentKeys = null;

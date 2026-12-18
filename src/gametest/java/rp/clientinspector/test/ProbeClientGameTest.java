@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * End to end: a real 26.2 client joins an in-process dedicated server running Client Inspector. The
+ * End to end: a real 26.3 client joins an in-process dedicated server running Client Inspector. The
  * brand and the Fabric API channels must be captured, the join probe must come back REPLIED with
  * every hack-client key echoed unresolved, and a self-test probe must resolve the vanilla key
  * {@code key.jump} (the client translates it, so the reply differs from the key). The client has the
@@ -128,7 +128,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 				check(reported.containsKey("clientinspector"), "the report must list clientinspector: " + reported.keySet());
 				check(reported.containsKey("fabric-api"), "the report must list fabric-api: " + reported.keySet());
 				check(reported.containsKey("minecraft"), "the report must list minecraft: " + reported.keySet());
-				check(report != null && "26.2".equals(report.gameVersion()), "the report must carry the game version: " + report);
+				check(report != null && "26.3".equals(report.gameVersion()), "the report must carry the game version: " + report);
 				check(!report.truncated(), "a dev client's list must not be cut short");
 				check(reported.values().stream().anyMatch(m -> m.sha256() != null), "at least one mod jar must be hashed: " + reported.values());
 				check(joined.bypassResolved() && !joined.bypass(), "the late bypass answer must have been waited for");

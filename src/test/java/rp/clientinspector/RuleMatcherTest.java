@@ -19,11 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuleMatcherTest {
-	/** What a stock Fabric API 0.161.x client registers on 26.2, as the client game test sees it (its own gametest_sync channel left out). */
+	/** What a stock Fabric API 0.170.x client registers on 26.3, as the client game test sees it (its own gametest_sync channel left out). */
 	private static final Set<String> FABRIC_API_BASELINE = Set.of(
 			"c:version", "c:register", "fabric:registry/sync", "fabric:custom_ingredient_sync",
 			"fabric:extended_block_particle_option_sync", "fabric:accepted_attachments_v1",
-			"fabric:attachment_sync_v1", "fabric:recipe_sync", "fabric-menu-api-v1:open_screen");
+			"fabric:attachment_sync_v1", "fabric:recipe_sync", "fabric-menu-api-v1:open_screen",
+			"fabric:mod_protocol/request/v1");
 
 	private final RuleMatcher matcher = new RuleMatcher();
 	private final List<Rule> defaults = DefaultRules.create();

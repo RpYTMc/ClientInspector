@@ -1,9 +1,9 @@
 package rp.clientinspector.companion;
 
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import rp.clientinspector.ClientInspector;
 
 import java.util.UUID;
@@ -17,29 +17,29 @@ import java.util.UUID;
  * @param mode        the server's companion.mode (off, optional, required), informational
  * @param downloadUrl where players get the jar, informational
  */
-public record HelloPayload(int protocol, UUID nonce, String mode, String downloadUrl) implements CustomPayload {
-	public static final CustomPayload.Id<HelloPayload> ID = new CustomPayload.Id<>(Identifier.of(ClientInspector.MOD_ID, "hello"));
-	public static final PacketCodec<PacketByteBuf, HelloPayload> CODEC = PacketCodec.of(HelloPayload::write, HelloPayload::read);
+public record HelloPayload(int protocol, UUID nonce, String mode, String downloadUrl) implements CustomPacketPayload {
+	public static final CustomPacketPayload.Type<HelloPayload> ID = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ClientInspector.MOD_ID, "hello"));
+	public static final StreamCodec<FriendlyByteBuf, HelloPayload> CODEC = StreamCodec.ofMember(HelloPayload::write, HelloPayload::read);
 
 	public HelloPayload {
 		mode = CompanionProtocol.clip(mode, CompanionProtocol.MAX_MODE_LENGTH);
 		downloadUrl = CompanionProtocol.clip(downloadUrl, CompanionProtocol.MAX_URL_LENGTH);
 	}
 
-	private void write(PacketByteBuf buf) {
+	private void write(FriendlyByteBuf buf) {
 		buf.writeVarInt(protocol);
-		buf.writeUuid(nonce);
-		buf.writeString(mode, CompanionProtocol.MAX_MODE_LENGTH);
-		buf.writeString(downloadUrl, CompanionProtocol.MAX_URL_LENGTH);
+		buf.writeUUID(nonce);
+		buf.writeUtf(mode, CompanionProtocol.MAX_MODE_LENGTH);
+		buf.writeUtf(downloadUrl, CompanionProtocol.MAX_URL_LENGTH);
 	}
 
-	private static HelloPayload read(PacketByteBuf buf) {
-		return new HelloPayload(buf.readVarInt(), buf.readUuid(), buf.readString(CompanionProtocol.MAX_MODE_LENGTH),
-				buf.readString(CompanionProtocol.MAX_URL_LENGTH));
+	private static HelloPayload read(FriendlyByteBuf buf) {
+		return new HelloPayload(buf.readVarInt(), buf.readUUID(), buf.readUtf(CompanionProtocol.MAX_MODE_LENGTH),
+				buf.readUtf(CompanionProtocol.MAX_URL_LENGTH));
 	}
 
 	@Override
-	public Id<? extends CustomPayload> getId() {
+	public Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

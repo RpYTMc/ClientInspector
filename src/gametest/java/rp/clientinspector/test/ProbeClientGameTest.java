@@ -1,14 +1,14 @@
 package rp.clientinspector.test;
 
+import com.google.gson.GsonBuilder;
+import me.lucko.fabric.api.permissions.v0.OfflinePermissionCheckEvent;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.server.network.ServerPlayerEntity;
-import com.google.gson.GsonBuilder;
-import me.lucko.fabric.api.permissions.v0.OfflinePermissionCheckEvent;
 import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.server.level.ServerPlayer;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.PermissionGate;
@@ -68,9 +68,9 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 			check(server.computeOnServer(s -> ClientInspector.detector().config().rules_version) == DefaultRules.VERSION, "rules_version must be bumped");
 
 			context.waitTicks(60);
-			int pausedAt = server.computeOnServer(s -> s.getTicks());
+			int pausedAt = server.computeOnServer(s -> s.getTickCount());
 			context.waitTicks(20);
-			check(server.computeOnServer(s -> s.getTicks()) == pausedAt, "the empty server should have paused before the join");
+			check(server.computeOnServer(s -> s.getTickCount()) == pausedAt, "the empty server should have paused before the join");
 			try (TestServerConnection connection = server.connect()) {
 				connection.getClientWorld().waitForChunksRender();
 
@@ -122,7 +122,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 
 				// 3. Self-test probe: the vanilla key must come back translated.
 				server.runOnServer(s -> {
-					ServerPlayerEntity player = s.getPlayerManager().getPlayerList().get(0);
+					ServerPlayer player = s.getPlayerList().getPlayers().get(0);
 					ClientInspector.detector().startProbe(player, session(s), true);
 				});
 				waitUntil(context, server, "self-test probe", 400, s -> session(s).probe() == ProbeState.REPLIED
@@ -143,7 +143,7 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 			singleplayer.getClientWorld().waitForChunksRender();
 			context.waitTicks(40);
 			Boolean quiet = singleplayer.getServer().computeOnServer(s -> ClientInspector.detector().sessions().size() == 0
-					&& s.getCommandManager().getDispatcher().getRoot().getChild("clientinspector") == null);
+					&& s.getCommands().getDispatcher().getRoot().getChild("clientinspector") == null);
 			check(Boolean.TRUE.equals(quiet), "the integrated server must track no session and register no /clientinspector command");
 		}
 	}
@@ -190,11 +190,11 @@ public final class ProbeClientGameTest implements FabricClientGameTest {
 	}
 
 	private static ClientSession session(net.minecraft.server.MinecraftServer server) {
-		ServerPlayerEntity player = server.getPlayerManager().getPlayerList().isEmpty() ? null : server.getPlayerManager().getPlayerList().get(0);
+		ServerPlayer player = server.getPlayerList().getPlayers().isEmpty() ? null : server.getPlayerList().getPlayers().get(0);
 		if (player == null) {
 			throw new AssertionError("no player on the test server");
 		}
-		ClientSession session = ClientInspector.detector().sessions().byUuid(player.getUuid());
+		ClientSession session = ClientInspector.detector().sessions().byUuid(player.getUUID());
 		if (session == null || session.isPlaceholder()) {
 			throw new AssertionError("no Client Inspector session for " + player.getName().getString());
 		}

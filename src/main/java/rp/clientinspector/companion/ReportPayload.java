@@ -1,10 +1,10 @@
 package rp.clientinspector.companion;
 
 import io.netty.handler.codec.DecoderException;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import rp.clientinspector.ClientInspector;
 
 import java.util.ArrayList;
@@ -25,9 +25,9 @@ import java.util.UUID;
  * @param truncated     true when the list had to be cut short to fit the size cap
  */
 public record ReportPayload(int protocol, UUID nonce, String loaderVersion, String gameVersion, List<ReportedMod> mods,
-		boolean truncated) implements CustomPayload {
-	public static final CustomPayload.Id<ReportPayload> ID = new CustomPayload.Id<>(Identifier.of(ClientInspector.MOD_ID, "report"));
-	public static final PacketCodec<PacketByteBuf, ReportPayload> CODEC = PacketCodec.of(ReportPayload::write, ReportPayload::read);
+		boolean truncated) implements CustomPacketPayload {
+	public static final CustomPacketPayload.Type<ReportPayload> ID = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ClientInspector.MOD_ID, "report"));
+	public static final StreamCodec<FriendlyByteBuf, ReportPayload> CODEC = StreamCodec.ofMember(ReportPayload::write, ReportPayload::read);
 
 	private static final int SHA256_BYTES = 32;
 
@@ -37,11 +37,11 @@ public record ReportPayload(int protocol, UUID nonce, String loaderVersion, Stri
 		mods = List.copyOf(mods);
 	}
 
-	private void write(PacketByteBuf buf) {
+	private void write(FriendlyByteBuf buf) {
 		buf.writeVarInt(protocol);
-		buf.writeUuid(nonce);
-		buf.writeString(loaderVersion, CompanionProtocol.MAX_VERSION_LENGTH);
-		buf.writeString(gameVersion, CompanionProtocol.MAX_VERSION_LENGTH);
+		buf.writeUUID(nonce);
+		buf.writeUtf(loaderVersion, CompanionProtocol.MAX_VERSION_LENGTH);
+		buf.writeUtf(gameVersion, CompanionProtocol.MAX_VERSION_LENGTH);
 		buf.writeBoolean(truncated);
 		buf.writeVarInt(mods.size());
 		for (ReportedMod mod : mods) {
@@ -49,9 +49,9 @@ public record ReportPayload(int protocol, UUID nonce, String loaderVersion, Stri
 		}
 	}
 
-	static void writeMod(PacketByteBuf buf, ReportedMod mod) {
-		buf.writeString(mod.id(), CompanionProtocol.MAX_ID_LENGTH);
-		buf.writeString(mod.version(), CompanionProtocol.MAX_VERSION_LENGTH);
+	static void writeMod(FriendlyByteBuf buf, ReportedMod mod) {
+		buf.writeUtf(mod.id(), CompanionProtocol.MAX_ID_LENGTH);
+		buf.writeUtf(mod.version(), CompanionProtocol.MAX_VERSION_LENGTH);
 		buf.writeBoolean(mod.nested());
 		buf.writeBoolean(mod.sha256() != null);
 		if (mod.sha256() != null) {
@@ -59,11 +59,11 @@ public record ReportPayload(int protocol, UUID nonce, String loaderVersion, Stri
 		}
 	}
 
-	private static ReportPayload read(PacketByteBuf buf) {
+	private static ReportPayload read(FriendlyByteBuf buf) {
 		int protocol = buf.readVarInt();
-		UUID nonce = buf.readUuid();
-		String loader = buf.readString(CompanionProtocol.MAX_VERSION_LENGTH);
-		String game = buf.readString(CompanionProtocol.MAX_VERSION_LENGTH);
+		UUID nonce = buf.readUUID();
+		String loader = buf.readUtf(CompanionProtocol.MAX_VERSION_LENGTH);
+		String game = buf.readUtf(CompanionProtocol.MAX_VERSION_LENGTH);
 		boolean truncated = buf.readBoolean();
 		int count = buf.readVarInt();
 		if (count < 0 || count > CompanionProtocol.MAX_MODS) {
@@ -71,8 +71,8 @@ public record ReportPayload(int protocol, UUID nonce, String loaderVersion, Stri
 		}
 		List<ReportedMod> mods = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			String id = buf.readString(CompanionProtocol.MAX_ID_LENGTH);
-			String version = buf.readString(CompanionProtocol.MAX_VERSION_LENGTH);
+			String id = buf.readUtf(CompanionProtocol.MAX_ID_LENGTH);
+			String version = buf.readUtf(CompanionProtocol.MAX_VERSION_LENGTH);
 			boolean nested = buf.readBoolean();
 			String sha256 = null;
 			if (buf.readBoolean()) {
@@ -86,7 +86,7 @@ public record ReportPayload(int protocol, UUID nonce, String loaderVersion, Stri
 	}
 
 	@Override
-	public Id<? extends CustomPayload> getId() {
+	public Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

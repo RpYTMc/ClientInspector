@@ -1,6 +1,6 @@
 package rp.clientinspector.companion;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.ClientInspectorConfig.CompanionMode;
@@ -50,7 +50,7 @@ public final class CompanionPolicy {
 	}
 
 	/** Applies the decision to a session; {@code kick} disconnects the client with the refusal screen. */
-	public static Outcome enforce(ClientInspectorConfig config, ClientSession session, boolean exemptBrand, Consumer<Text> kick) {
+	public static Outcome enforce(ClientInspectorConfig config, ClientSession session, boolean exemptBrand, Consumer<Component> kick) {
 		if (session.kicked()) {
 			return Outcome.ALLOWED;
 		}
@@ -75,7 +75,7 @@ public final class CompanionPolicy {
 		return Outcome.REFUSED;
 	}
 
-	public static Text refusal(ClientInspectorConfig.Companion companion, String player) {
-		return Text.literal(companion.kick_message.replace("%url%", companion.download_url).replace("%player%", player));
+	public static Component refusal(ClientInspectorConfig.Companion companion, String player) {
+		return Component.literal(companion.kick_message.replace("%url%", companion.download_url).replace("%player%", player));
 	}
 }

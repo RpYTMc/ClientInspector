@@ -3,9 +3,9 @@
 	"package": "rp.clientinspector.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"ServerCommonNetworkHandlerAccessor",
-		"ServerCommonNetworkHandlerMixin",
-		"ServerPlayNetworkHandlerMixin"
+		"ServerCommonPacketListenerImplAccessor",
+		"ServerCommonPacketListenerImplMixin",
+		"ServerGamePacketListenerImplMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

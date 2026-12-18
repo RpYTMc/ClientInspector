@@ -1,11 +1,11 @@
 package rp.clientinspector.action;
 
-import net.minecraft.server.BannedPlayerEntry;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.PlayerConfigEntry;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.UserBanListEntry;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
 import rp.clientinspector.PermissionGate;
@@ -43,7 +43,7 @@ public final class ActionExecutor {
 	 * @param kick   disconnects the client with the given text; may be invoked on the calling thread
 	 * @param server the server, used to hop to the main thread for everything but the kick
 	 */
-	public void execute(ClientSession session, Rule rule, MinecraftServer server, Consumer<Text> kick) {
+	public void execute(ClientSession session, Rule rule, MinecraftServer server, Consumer<Component> kick) {
 		ClientInspectorConfig cfg = config.get();
 		boolean wantsKick = rule.actions.contains(RuleAction.KICK);
 		boolean wantsBan = rule.actions.contains(RuleAction.BAN);
@@ -63,9 +63,9 @@ public final class ActionExecutor {
 			if (wantsBan) {
 				// The ban entry must be written on the server thread; vanilla then refuses the next login.
 				server.execute(() -> ban(server, session, banReason, cfg.ban_source));
-				kick.accept(Text.literal(banReason));
+				kick.accept(Component.literal(banReason));
 			} else {
-				kick.accept(Text.literal(kickText));
+				kick.accept(Component.literal(kickText));
 			}
 		}
 
@@ -89,7 +89,7 @@ public final class ActionExecutor {
 				for (String command : rule.commands) {
 					String resolved = Placeholders.applyForCommand(command, session, rule);
 					try {
-						server.getCommandManager().parseAndExecute(server.getCommandSource(), resolved);
+						server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), resolved);
 					} catch (RuntimeException e) {
 						ClientInspector.LOGGER.error("Rule '{}' command failed: {}", rule.id, resolved, e);
 					}
@@ -102,7 +102,7 @@ public final class ActionExecutor {
 				markAlerted(session, rule);
 			}
 		};
-		if (server.isOnThread()) {
+		if (server.isSameThread()) {
 			rest.run();
 		} else {
 			server.execute(rest);
@@ -110,14 +110,14 @@ public final class ActionExecutor {
 	}
 
 	private static void ban(MinecraftServer server, ClientSession session, String reason, String source) {
-		PlayerConfigEntry entry = new PlayerConfigEntry(session.uuid(), session.name());
-		if (server.getPlayerManager().getUserBanList().contains(entry)) {
+		NameAndId entry = new NameAndId(session.uuid(), session.name());
+		if (server.getPlayerList().getBans().isBanned(entry)) {
 			return;
 		}
-		server.getPlayerManager().getUserBanList().add(new BannedPlayerEntry(entry, null, source, null, reason));
-		ServerPlayerEntity online = server.getPlayerManager().getPlayer(session.uuid());
+		server.getPlayerList().getBans().add(new UserBanListEntry(entry, null, source, null, reason));
+		ServerPlayer online = server.getPlayerList().getPlayer(session.uuid());
 		if (online != null) {
-			online.networkHandler.disconnect(Text.translatable("multiplayer.disconnect.banned"));
+			online.connection.disconnect(Component.translatable("multiplayer.disconnect.banned"));
 		}
 	}
 
@@ -167,17 +167,17 @@ public final class ActionExecutor {
 
 	private void alert(MinecraftServer server, ClientSession session, Rule rule, ClientInspectorConfig cfg,
 			boolean enforced, boolean ban, String suppressed) {
-		Formatting colour = colour(rule.category);
-		Text text = Text.literal(cfg.messages.alert_prefix).formatted(Formatting.DARK_AQUA)
-				.append(Text.literal(session.name()).formatted(Formatting.WHITE))
-				.append(Text.literal(" -> ").formatted(Formatting.GRAY))
-				.append(Text.literal(rule.name).formatted(colour))
-				.append(Text.literal(" (" + rule.category.name().toLowerCase() + ", " + rule.confidence + ")").formatted(Formatting.GRAY))
-				.append(Text.literal(" brand=" + Placeholders.displayBrand(session.brand())).formatted(Formatting.GRAY))
-				.append(Text.literal(" " + outcome(rule, enforced, ban, suppressed)).formatted(enforced ? Formatting.RED : Formatting.YELLOW));
-		for (ServerPlayerEntity staff : server.getPlayerManager().getPlayerList()) {
-			if (PermissionGate.canSeeAlerts(staff) && !profiles.alertsMuted(staff.getUuid())) {
-				staff.sendMessage(text);
+		ChatFormatting colour = colour(rule.category);
+		Component text = Component.literal(cfg.messages.alert_prefix).withStyle(ChatFormatting.DARK_AQUA)
+				.append(Component.literal(session.name()).withStyle(ChatFormatting.WHITE))
+				.append(Component.literal(" -> ").withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(rule.name).withStyle(colour))
+				.append(Component.literal(" (" + rule.category.name().toLowerCase() + ", " + rule.confidence + ")").withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(" brand=" + Placeholders.displayBrand(session.brand())).withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(" " + outcome(rule, enforced, ban, suppressed)).withStyle(enforced ? ChatFormatting.RED : ChatFormatting.YELLOW));
+		for (ServerPlayer staff : server.getPlayerList().getPlayers()) {
+			if (PermissionGate.canSeeAlerts(staff) && !profiles.alertsMuted(staff.getUUID())) {
+				staff.sendSystemMessage(text);
 			}
 		}
 	}
@@ -212,13 +212,13 @@ public final class ActionExecutor {
 		return value.length() > max ? value.substring(0, max - 3) + "..." : value;
 	}
 
-	private static Formatting colour(RuleCategory category) {
+	private static ChatFormatting colour(RuleCategory category) {
 		return switch (category) {
-			case HACK -> Formatting.RED;
-			case SPOOF -> Formatting.GOLD;
-			case DISALLOWED -> Formatting.YELLOW;
-			case LEGIT -> Formatting.GREEN;
-			case INFO -> Formatting.GRAY;
+			case HACK -> ChatFormatting.RED;
+			case SPOOF -> ChatFormatting.GOLD;
+			case DISALLOWED -> ChatFormatting.YELLOW;
+			case LEGIT -> ChatFormatting.GREEN;
+			case INFO -> ChatFormatting.GRAY;
 		};
 	}
 

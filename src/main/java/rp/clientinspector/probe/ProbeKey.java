@@ -1,6 +1,6 @@
 package rp.clientinspector.probe;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 
 /**
  * One probe line. A TRANSLATION key resolves through the client's language files; a KEYBIND id
@@ -39,9 +39,9 @@ public record ProbeKey(Kind kind, String id) {
 	}
 
 	/** The sign line: the lookup wrapped in a "%s" argument so filters that only inspect top-level content miss it. */
-	public Text toText() {
-		Text inner = kind == Kind.KEYBIND ? Text.keybind(id) : Text.translatable(id);
-		return Text.translatable("%s", inner);
+	public Component toText() {
+		Component inner = kind == Kind.KEYBIND ? Component.keybind(id) : Component.translatable(id);
+		return Component.translatable("%s", inner);
 	}
 
 	/**

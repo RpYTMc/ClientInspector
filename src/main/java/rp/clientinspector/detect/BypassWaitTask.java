@@ -1,9 +1,9 @@
 package rp.clientinspector.detect;
 
-import net.minecraft.network.packet.Packet;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerConfigurationNetworkHandler;
-import net.minecraft.server.network.ServerPlayerConfigurationTask;
+import net.minecraft.server.network.ConfigurationTask;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.session.ClientSession;
 
@@ -17,10 +17,10 @@ import java.util.function.Consumer;
  * Deciding later means kicking at join, which is visible in game and racy (see Detector.kickAfterJoin).
  * Sends nothing; finishes on the lookup's answer or after the timeout, whichever comes first.
  */
-final class BypassWaitTask implements ServerPlayerConfigurationTask {
-	private static final Key KEY = new Key(ClientInspector.MOD_ID + ":bypass");
+final class BypassWaitTask implements ConfigurationTask {
+	private static final Type KEY = new Type(ClientInspector.MOD_ID + ":bypass");
 
-	private final ServerConfigurationNetworkHandler handler;
+	private final ServerConfigurationPacketListenerImpl handler;
 	private final ClientSession session;
 	private final MinecraftServer server;
 	private final int timeoutTicks;
@@ -28,7 +28,7 @@ final class BypassWaitTask implements ServerPlayerConfigurationTask {
 	private final AtomicBoolean done = new AtomicBoolean();
 
 	/** @param onKnown server thread, once the session's bypass is final; may kick through the handler */
-	BypassWaitTask(ServerConfigurationNetworkHandler handler, ClientSession session, MinecraftServer server, int timeoutTicks,
+	BypassWaitTask(ServerConfigurationPacketListenerImpl handler, ClientSession session, MinecraftServer server, int timeoutTicks,
 			Runnable onKnown) {
 		this.handler = handler;
 		this.session = session;
@@ -39,7 +39,7 @@ final class BypassWaitTask implements ServerPlayerConfigurationTask {
 
 	/** Finishing always goes through the server's task queue, never from inside vanilla's task start. */
 	@Override
-	public void sendPacket(Consumer<Packet<?>> sender) {
+	public void start(Consumer<Packet<?>> sender) {
 		CompletableFuture<Boolean> lookup = session.bypassLookup();
 		if (lookup != null) {
 			lookup.whenComplete((allowed, error) -> ServerQueue.later(server, this::finish));
@@ -48,12 +48,12 @@ final class BypassWaitTask implements ServerPlayerConfigurationTask {
 	}
 
 	@Override
-	public Key getKey() {
+	public Type type() {
 		return KEY;
 	}
 
 	private void finish() {
-		if (!done.compareAndSet(false, true) || !handler.isConnectionOpen()) {
+		if (!done.compareAndSet(false, true) || !handler.isAcceptingMessages()) {
 			return;
 		}
 		Detector.resolveBypass(session);
@@ -62,7 +62,7 @@ final class BypassWaitTask implements ServerPlayerConfigurationTask {
 			session.setBypass(false);
 		}
 		onKnown.run();
-		if (session.kicked() || !handler.isConnectionOpen()) {
+		if (session.kicked() || !handler.isAcceptingMessages()) {
 			return;
 		}
 		try {

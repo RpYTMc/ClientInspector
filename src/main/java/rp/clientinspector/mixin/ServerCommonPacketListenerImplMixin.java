@@ -1,9 +1,9 @@
 package rp.clientinspector.mixin;
 
-import net.minecraft.network.ClientConnection;
-import net.minecraft.network.packet.BrandCustomPayload;
-import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
-import net.minecraft.server.network.ServerCommonNetworkHandler;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.custom.BrandPayload;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -17,15 +17,15 @@ import rp.clientinspector.ClientInspector;
  * an internal class, so capture it here. The client sends it as the first custom payload of the
  * configuration phase, on the netty thread.
  */
-@Mixin(ServerCommonNetworkHandler.class)
-public abstract class ServerCommonNetworkHandlerMixin {
+@Mixin(ServerCommonPacketListenerImpl.class)
+public abstract class ServerCommonPacketListenerImplMixin {
 	@Shadow
 	@Final
-	protected ClientConnection connection;
+	protected Connection connection;
 
-	@Inject(method = "onCustomPayload", at = @At("HEAD"))
-	private void clientinspector$captureBrand(CustomPayloadC2SPacket packet, CallbackInfo ci) {
-		if (packet.payload() instanceof BrandCustomPayload brand) {
+	@Inject(method = "handleCustomPayload", at = @At("HEAD"))
+	private void clientinspector$captureBrand(ServerboundCustomPayloadPacket packet, CallbackInfo ci) {
+		if (packet.payload() instanceof BrandPayload brand) {
 			ClientInspector.detector().onBrand(connection, brand.brand());
 		}
 	}

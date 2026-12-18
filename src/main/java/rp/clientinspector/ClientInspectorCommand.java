@@ -5,12 +5,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.LiteralCommandNode;
-import net.minecraft.command.argument.EntityArgumentType;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import rp.clientinspector.ClientInspectorConfig.CompanionMode;
 import rp.clientinspector.audit.ProfileStore;
 import rp.clientinspector.companion.ReportPayload;
@@ -31,48 +31,48 @@ public final class ClientInspectorCommand {
 	private ClientInspectorCommand() {
 	}
 
-	public static void register(CommandDispatcher<ServerCommandSource> dispatcher, Detector detector) {
-		LiteralCommandNode<ServerCommandSource> root = dispatcher.register(CommandManager.literal("clientinspector")
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher, Detector detector) {
+		LiteralCommandNode<CommandSourceStack> root = dispatcher.register(Commands.literal("clientinspector")
 				.requires(PermissionGate.admin())
 				.executes(ctx -> status(ctx, detector))
-				.then(CommandManager.literal("reload").executes(ctx -> reload(ctx, detector)))
-				.then(CommandManager.literal("online").executes(ctx -> online(ctx, detector)))
-				.then(CommandManager.literal("rules").executes(ctx -> rules(ctx, detector)))
-				.then(CommandManager.literal("profile")
-						.then(CommandManager.argument("player", StringArgumentType.word())
+				.then(Commands.literal("reload").executes(ctx -> reload(ctx, detector)))
+				.then(Commands.literal("online").executes(ctx -> online(ctx, detector)))
+				.then(Commands.literal("rules").executes(ctx -> rules(ctx, detector)))
+				.then(Commands.literal("profile")
+						.then(Commands.argument("player", StringArgumentType.word())
 								.suggests((ctx, builder) -> {
-									for (String name : ctx.getSource().getServer().getPlayerManager().getPlayerNames()) {
+									for (String name : ctx.getSource().getServer().getPlayerList().getPlayerNamesArray()) {
 										builder.suggest(name);
 									}
 									return builder.buildFuture();
 								})
 								.executes(ctx -> profile(ctx, detector, StringArgumentType.getString(ctx, "player")))))
-				.then(CommandManager.literal("probe")
-						.then(CommandManager.argument("player", EntityArgumentType.player())
+				.then(Commands.literal("probe")
+						.then(Commands.argument("player", EntityArgument.player())
 								.executes(ctx -> probe(ctx, detector, false))
-								.then(CommandManager.literal("selftest").executes(ctx -> probe(ctx, detector, true)))))
-				.then(CommandManager.literal("alerts")
-						.then(CommandManager.literal("on").executes(ctx -> alerts(ctx, detector, true)))
-						.then(CommandManager.literal("off").executes(ctx -> alerts(ctx, detector, false))))
-				.then(CommandManager.literal("companion")
+								.then(Commands.literal("selftest").executes(ctx -> probe(ctx, detector, true)))))
+				.then(Commands.literal("alerts")
+						.then(Commands.literal("on").executes(ctx -> alerts(ctx, detector, true)))
+						.then(Commands.literal("off").executes(ctx -> alerts(ctx, detector, false))))
+				.then(Commands.literal("companion")
 						.executes(ctx -> companion(ctx, detector, null))
-						.then(CommandManager.literal("off").executes(ctx -> companion(ctx, detector, CompanionMode.OFF)))
-						.then(CommandManager.literal("optional").executes(ctx -> companion(ctx, detector, CompanionMode.OPTIONAL)))
-						.then(CommandManager.literal("required").executes(ctx -> companion(ctx, detector, CompanionMode.REQUIRED)))));
+						.then(Commands.literal("off").executes(ctx -> companion(ctx, detector, CompanionMode.OFF)))
+						.then(Commands.literal("optional").executes(ctx -> companion(ctx, detector, CompanionMode.OPTIONAL)))
+						.then(Commands.literal("required").executes(ctx -> companion(ctx, detector, CompanionMode.REQUIRED)))));
 		// /ci is a short alias: same permission, same subcommands.
-		dispatcher.register(CommandManager.literal("ci").requires(root.getRequirement()).executes(root.getCommand()).redirect(root));
+		dispatcher.register(Commands.literal("ci").requires(root.getRequirement()).executes(root.getCommand()).redirect(root));
 	}
 
-	private static int status(CommandContext<ServerCommandSource> ctx, Detector detector) {
+	private static int status(CommandContext<CommandSourceStack> ctx, Detector detector) {
 		ClientInspectorConfig cfg = detector.config();
 		String text = "Client Inspector: " + detector.rules().rules().size() + " rules, probe "
 				+ (cfg.probe.enabled ? "on" : "off") + ", client part " + cfg.companion.mode.id() + ", monitor_only=" + cfg.monitor_only + ", "
 				+ detector.sessions().size() + " tracked connections, " + detector.profiles().size() + " stored profiles";
-		ctx.getSource().sendFeedback(() -> Text.literal(text).formatted(Formatting.GRAY), false);
+		ctx.getSource().sendSuccess(() -> Component.literal(text).withStyle(ChatFormatting.GRAY), false);
 		return 1;
 	}
 
-	private static int reload(CommandContext<ServerCommandSource> ctx, Detector detector) {
+	private static int reload(CommandContext<CommandSourceStack> ctx, Detector detector) {
 		ClientInspectorConfig cfg;
 		RuleSet rules;
 		try {
@@ -80,19 +80,19 @@ public final class ClientInspectorCommand {
 			rules = RuleSet.loadOrThrow(cfg);
 		} catch (IOException | RuntimeException e) {
 			ClientInspector.LOGGER.error("Failed to reload Client Inspector config; keeping the current one", e);
-			ctx.getSource().sendError(Text.literal("Reload failed: " + ClientInspectorConfig.describe(e) + " - keeping current config"));
+			ctx.getSource().sendFailure(Component.literal("Reload failed: " + ClientInspectorConfig.describe(e) + " - keeping current config"));
 			return 0;
 		}
 		detector.reload(cfg, rules);
 		int count = rules.rules().size();
-		ctx.getSource().sendFeedback(() -> Text.literal("Client Inspector reloaded: " + count + " rules").formatted(Formatting.GREEN), true);
+		ctx.getSource().sendSuccess(() -> Component.literal("Client Inspector reloaded: " + count + " rules").withStyle(ChatFormatting.GREEN), true);
 		return 1;
 	}
 
-	private static int online(CommandContext<ServerCommandSource> ctx, Detector detector) {
+	private static int online(CommandContext<CommandSourceStack> ctx, Detector detector) {
 		List<ClientSession> sessions = detector.sessions().all();
 		if (sessions.isEmpty()) {
-			ctx.getSource().sendFeedback(() -> Text.literal("No tracked connections").formatted(Formatting.GRAY), false);
+			ctx.getSource().sendSuccess(() -> Component.literal("No tracked connections").withStyle(ChatFormatting.GRAY), false);
 			return 0;
 		}
 		for (ClientSession s : sessions) {
@@ -102,23 +102,23 @@ public final class ClientInspectorCommand {
 					+ (s.matchedRules().isEmpty() ? "" : " matched=" + s.matchedRules())
 					+ companionMark(s.companion(), s.reportedMods().size())
 					+ (s.bypass() ? " [bypass]" : "");
-			ctx.getSource().sendFeedback(() -> Text.literal(line).formatted(Formatting.GRAY), false);
+			ctx.getSource().sendSuccess(() -> Component.literal(line).withStyle(ChatFormatting.GRAY), false);
 		}
 		return sessions.size();
 	}
 
-	private static int rules(CommandContext<ServerCommandSource> ctx, Detector detector) {
+	private static int rules(CommandContext<CommandSourceStack> ctx, Detector detector) {
 		for (Rule rule : detector.rules().rules()) {
 			String line = (rule.enabled ? "" : "(off) ") + rule.id + " [" + rule.category.name().toLowerCase() + ", "
 					+ rule.confidence + "] " + rule.actions;
-			ctx.getSource().sendFeedback(() -> Text.literal(line).formatted(rule.enabled ? Formatting.GRAY : Formatting.DARK_GRAY), false);
+			ctx.getSource().sendSuccess(() -> Component.literal(line).withStyle(rule.enabled ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY), false);
 		}
 		return detector.rules().rules().size();
 	}
 
-	private static int profile(CommandContext<ServerCommandSource> ctx, Detector detector, String name) {
-		ServerPlayerEntity online = ctx.getSource().getServer().getPlayerManager().getPlayer(name);
-		ClientSession session = online != null ? detector.sessions().byUuid(online.getUuid()) : null;
+	private static int profile(CommandContext<CommandSourceStack> ctx, Detector detector, String name) {
+		ServerPlayer online = ctx.getSource().getServer().getPlayerList().getPlayerByName(name);
+		ClientSession session = online != null ? detector.sessions().byUuid(online.getUUID()) : null;
 		if (session != null) {
 			send(ctx, session.name() + " (online, " + session.address + ")");
 			send(ctx, "  brand: " + (session.brand() == null ? "none" : session.brand()) + "  loader: " + BrandNormalizer.loader(session.brand())
@@ -148,7 +148,7 @@ public final class ClientInspectorCommand {
 		}
 		Map.Entry<UUID, ProfileStore.Profile> stored = detector.profiles().findByName(name);
 		if (stored == null) {
-			ctx.getSource().sendError(Text.literal("No session or stored profile for '" + name + "'"));
+			ctx.getSource().sendFailure(Component.literal("No session or stored profile for '" + name + "'"));
 			return 0;
 		}
 		ProfileStore.Profile p = stored.getValue();
@@ -172,7 +172,7 @@ public final class ClientInspectorCommand {
 	}
 
 	/** Shows the client part mode, or sets it and saves config.json. Takes effect for the next connection. */
-	private static int companion(CommandContext<ServerCommandSource> ctx, Detector detector, CompanionMode mode) {
+	private static int companion(CommandContext<CommandSourceStack> ctx, Detector detector, CompanionMode mode) {
 		ClientInspectorConfig cfg = detector.config();
 		if (mode == null) {
 			long reported = detector.sessions().all().stream().filter(s -> s.companion() != CompanionState.NONE).count();
@@ -181,7 +181,7 @@ public final class ClientInspectorCommand {
 			return 1;
 		}
 		if (!cfg.fromFile()) {
-			ctx.getSource().sendError(Text.literal("config.json could not be read at startup; fix it and /clientinspector reload first"));
+			ctx.getSource().sendFailure(Component.literal("config.json could not be read at startup; fix it and /clientinspector reload first"));
 			return 0;
 		}
 		cfg.companion.mode = mode;
@@ -191,8 +191,8 @@ public final class ClientInspectorCommand {
 			case OPTIONAL -> "clients with the jar report their mods, everyone may join";
 			case REQUIRED -> "clients without the jar are refused" + (cfg.companion.exempt_bypass ? " (operators and bypass holders exempt)" : "");
 		};
-		ctx.getSource().sendFeedback(() -> Text.literal("Client part mode set to " + mode.id() + " from the next join: " + note)
-				.formatted(Formatting.GREEN), true);
+		ctx.getSource().sendSuccess(() -> Component.literal("Client part mode set to " + mode.id() + " from the next join: " + note)
+				.withStyle(ChatFormatting.GREEN), true);
 		return 1;
 	}
 
@@ -206,39 +206,39 @@ public final class ClientInspectorCommand {
 		};
 	}
 
-	private static int probe(CommandContext<ServerCommandSource> ctx, Detector detector, boolean selfTest) throws CommandSyntaxException {
-		ServerPlayerEntity target = EntityArgumentType.getPlayer(ctx, "player");
-		ClientSession session = detector.sessions().byUuid(target.getUuid());
+	private static int probe(CommandContext<CommandSourceStack> ctx, Detector detector, boolean selfTest) throws CommandSyntaxException {
+		ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+		ClientSession session = detector.sessions().byUuid(target.getUUID());
 		if (session == null) {
-			ctx.getSource().sendError(Text.literal("No tracked session for " + target.getName().getString()));
+			ctx.getSource().sendFailure(Component.literal("No tracked session for " + target.getName().getString()));
 			return 0;
 		}
 		if (session.probe() == rp.clientinspector.rules.ProbeState.PENDING) {
-			ctx.getSource().sendError(Text.literal("A probe is already running for " + target.getName().getString()
+			ctx.getSource().sendFailure(Component.literal("A probe is already running for " + target.getName().getString()
 					+ "; check /clientinspector profile in a few seconds"));
 			return 0;
 		}
 		List<rp.clientinspector.probe.ProbeKey> keys = detector.probeKeys(selfTest);
 		if (keys.isEmpty()) {
-			ctx.getSource().sendError(Text.literal("No enabled rule has translation keys and no self-test key is set"));
+			ctx.getSource().sendFailure(Component.literal("No enabled rule has translation keys and no self-test key is set"));
 			return 0;
 		}
 		detector.startProbe(target, session, selfTest);
 		String name = target.getName().getString();
-		ctx.getSource().sendFeedback(() -> Text.literal("Probing " + name + " with " + keys.size() + " keys"
+		ctx.getSource().sendSuccess(() -> Component.literal("Probing " + name + " with " + keys.size() + " keys"
 				+ (selfTest ? " (self-test included: expect the vanilla key to resolve)" : "")
-				+ "; check /clientinspector profile " + name + " in a few seconds").formatted(Formatting.GRAY), false);
+				+ "; check /clientinspector profile " + name + " in a few seconds").withStyle(ChatFormatting.GRAY), false);
 		return 1;
 	}
 
-	private static int alerts(CommandContext<ServerCommandSource> ctx, Detector detector, boolean on) throws CommandSyntaxException {
-		ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
-		detector.profiles().setAlertsMuted(player.getUuid(), !on);
-		ctx.getSource().sendFeedback(() -> Text.literal("Client Inspector alerts " + (on ? "on" : "off") + " for you").formatted(Formatting.GRAY), false);
+	private static int alerts(CommandContext<CommandSourceStack> ctx, Detector detector, boolean on) throws CommandSyntaxException {
+		ServerPlayer player = ctx.getSource().getPlayerOrException();
+		detector.profiles().setAlertsMuted(player.getUUID(), !on);
+		ctx.getSource().sendSuccess(() -> Component.literal("Client Inspector alerts " + (on ? "on" : "off") + " for you").withStyle(ChatFormatting.GRAY), false);
 		return 1;
 	}
 
-	private static void send(CommandContext<ServerCommandSource> ctx, String line) {
-		ctx.getSource().sendFeedback(() -> Text.literal(line).formatted(Formatting.GRAY), false);
+	private static void send(CommandContext<CommandSourceStack> ctx, String line) {
+		ctx.getSource().sendSuccess(() -> Component.literal(line).withStyle(ChatFormatting.GRAY), false);
 	}
 }

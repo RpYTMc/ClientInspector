@@ -1,6 +1,6 @@
 package rp.clientinspector.session;
 
-import net.minecraft.network.ClientConnection;
+import net.minecraft.network.Connection;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -14,23 +14,23 @@ import java.util.concurrent.ConcurrentHashMap;
  * and the play handler of the same player. Entries are removed on disconnect from either phase.
  */
 public final class SessionRegistry {
-	private final Map<ClientConnection, ClientSession> sessions = new ConcurrentHashMap<>();
+	private final Map<Connection, ClientSession> sessions = new ConcurrentHashMap<>();
 
-	public @Nullable ClientSession get(ClientConnection connection) {
+	public @Nullable ClientSession get(Connection connection) {
 		return sessions.get(connection);
 	}
 
 	/** Returns the existing session for the connection, or creates one (as a placeholder when the profile is unknown). */
-	public ClientSession getOrCreate(ClientConnection connection, UUID uuid, String name, String address) {
+	public ClientSession getOrCreate(Connection connection, UUID uuid, String name, String address) {
 		return sessions.computeIfAbsent(connection,
 				c -> new ClientSession(uuid, name, address, System.currentTimeMillis()));
 	}
 
-	public @Nullable ClientSession remove(ClientConnection connection) {
+	public @Nullable ClientSession remove(Connection connection) {
 		return sessions.remove(connection);
 	}
 
-	public boolean contains(ClientConnection connection) {
+	public boolean contains(Connection connection) {
 		return sessions.containsKey(connection);
 	}
 

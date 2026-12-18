@@ -2,15 +2,15 @@ package rp.clientinspector.detect;
 
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.network.ClientConnection;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.PlayerConfigEntry;
-import net.minecraft.server.network.ServerConfigurationNetworkHandler;
-import net.minecraft.server.network.ServerPlayNetworkHandler;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.NameAndId;
 import org.jspecify.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
@@ -22,7 +22,7 @@ import rp.clientinspector.companion.CompanionCheck;
 import rp.clientinspector.companion.CompanionPolicy;
 import rp.clientinspector.companion.CompanionServer;
 import rp.clientinspector.companion.ReportPayload;
-import rp.clientinspector.mixin.ServerCommonNetworkHandlerAccessor;
+import rp.clientinspector.mixin.ServerCommonPacketListenerImplAccessor;
 import rp.clientinspector.probe.CanaryCheck;
 import rp.clientinspector.probe.ProbeKey;
 import rp.clientinspector.probe.ProbeRunner;
@@ -125,7 +125,7 @@ public final class Detector {
 	// ------------------------------------------------------------------ lifecycle
 
 	public void onServerStarted(MinecraftServer server) {
-		dormant = !server.isDedicated();
+		dormant = !server.isDedicatedServer();
 		if (dormant) {
 			return;
 		}
@@ -156,7 +156,7 @@ public final class Detector {
 	}
 
 	public void onTick(MinecraftServer server) {
-		int now = server.getTicks();
+		int now = server.getTickCount();
 		scheduler.run(now);
 		probe.tick(server);
 		if (now - lastProfileSaveTick >= PROFILE_SAVE_INTERVAL_TICKS) {
@@ -168,7 +168,7 @@ public final class Detector {
 			lastRecheckTick = now;
 			for (ClientSession session : sessions.all()) {
 				if (session.joined() && session.probe() != ProbeState.PENDING) {
-					ServerPlayerEntity player = server.getPlayerManager().getPlayer(session.uuid());
+					ServerPlayer player = server.getPlayerList().getPlayer(session.uuid());
 					if (player != null) {
 						startProbe(player, session, false);
 					}
@@ -180,8 +180,8 @@ public final class Detector {
 	// ------------------------------------------------------------------ configuration phase
 
 	/** Netty thread. First custom payload of the configuration phase; some clients re-send a brand during play. */
-	public void onBrand(ClientConnection connection, String brand) {
-		if (dormant || !connection.isOpen()) {
+	public void onBrand(Connection connection, String brand) {
+		if (dormant || !connection.isConnected()) {
 			return;
 		}
 		// The brand arrives before BEFORE_CONFIGURE; a placeholder session holds it until the profile is known.
@@ -190,17 +190,17 @@ public final class Detector {
 	}
 
 	/** Netty thread. */
-	public void onBeforeConfigure(ServerConfigurationNetworkHandler handler, MinecraftServer server) {
+	public void onBeforeConfigure(ServerConfigurationPacketListenerImpl handler, MinecraftServer server) {
 		if (dormant) {
 			return;
 		}
-		ClientConnection connection = connection(handler);
-		GameProfile profile = handler.getDebugProfile();
+		Connection connection = connection(handler);
+		GameProfile profile = handler.getOwner();
 		ClientSession session = sessions.getOrCreate(connection, profile.id(), profile.name(), address(connection));
 		if (session.isPlaceholder()) {
 			session.promote(profile.id(), profile.name());
 		}
-		if (server.getPlayerManager().isOperator(new PlayerConfigEntry(profile))) {
+		if (server.getPlayerList().isOp(new NameAndId(profile))) {
 			session.setBypass(true);
 			return;
 		}
@@ -214,9 +214,9 @@ public final class Detector {
 	}
 
 	/** Server thread (Fabric schedules the event); the client's configuration-phase channel list. */
-	public void onConfigChannels(ServerConfigurationNetworkHandler handler, List<Identifier> channels) {
-		ClientConnection connection = connection(handler);
-		if (dormant || !handler.isConnectionOpen()) {
+	public void onConfigChannels(ServerConfigurationPacketListenerImpl handler, List<Identifier> channels) {
+		Connection connection = connection(handler);
+		if (dormant || !handler.isAcceptingMessages()) {
 			return;
 		}
 		ClientSession session = sessions.getOrCreate(connection, ClientSession.PLACEHOLDER_UUID, "?", address(connection));
@@ -231,11 +231,11 @@ public final class Detector {
 	 * Netty thread. Brand and configuration channels are both known here; kick before the player exists.
 	 * A client with the jar then gets the client part's report task.
 	 */
-	public void onConfigure(ServerConfigurationNetworkHandler handler, MinecraftServer server) {
+	public void onConfigure(ServerConfigurationPacketListenerImpl handler, MinecraftServer server) {
 		if (dormant) {
 			return;
 		}
-		ClientConnection connection = connection(handler);
+		Connection connection = connection(handler);
 		ClientSession session = sessions.get(connection);
 		if (session == null || session.isPlaceholder()) {
 			return;
@@ -265,7 +265,7 @@ public final class Detector {
 	}
 
 	/** Netty thread; the client part's answer to the hello. */
-	public void onReport(ServerConfigurationNetworkHandler handler, ReportPayload report, MinecraftServer server) {
+	public void onReport(ServerConfigurationPacketListenerImpl handler, ReportPayload report, MinecraftServer server) {
 		if (dormant) {
 			return;
 		}
@@ -273,7 +273,7 @@ public final class Detector {
 	}
 
 	/** Server thread; the report arrived (or timed out) while the client is still in the configuration phase. */
-	private void onCompanionResult(ServerConfigurationNetworkHandler handler, ClientSession session) {
+	private void onCompanionResult(ServerConfigurationPacketListenerImpl handler, ClientSession session) {
 		resolveBypass(session);
 		ReportPayload report = session.report();
 		if (session.companion() == CompanionState.REPORTED && report != null && !report.truncated()) {
@@ -290,7 +290,7 @@ public final class Detector {
 	}
 
 	/** Required mode: refuse a client without a report, or note that the decision waits for the bypass lookup. */
-	private void requireClientPart(ClientSession session, Consumer<Text> kick) {
+	private void requireClientPart(ClientSession session, Consumer<Component> kick) {
 		CompanionPolicy.Outcome outcome = CompanionPolicy.enforce(config, session, skipProbe(session), kick);
 		session.setRequiredCheckPending(outcome == CompanionPolicy.Outcome.WAITING);
 	}
@@ -308,8 +308,8 @@ public final class Detector {
 		}
 	}
 
-	public void onConfigDisconnect(ServerConfigurationNetworkHandler handler) {
-		ClientConnection connection = connection(handler);
+	public void onConfigDisconnect(ServerConfigurationPacketListenerImpl handler) {
+		Connection connection = connection(handler);
 		companion.forget(connection);
 		ClientSession session = sessions.remove(connection);
 		if (session != null) {
@@ -319,24 +319,24 @@ public final class Detector {
 
 	// ---------------------------------- play phase (server thread; DISCONNECT may arrive on the netty thread)
 
-	public void onJoin(ServerPlayNetworkHandler handler, MinecraftServer server) {
-		ClientConnection connection = connection(handler);
-		ServerPlayerEntity player = handler.player;
-		if (dormant || !connection.isOpen()) {
+	public void onJoin(ServerGamePacketListenerImpl handler, MinecraftServer server) {
+		Connection connection = connection(handler);
+		ServerPlayer player = handler.player;
+		if (dormant || !connection.isConnected()) {
 			return;
 		}
-		ClientSession session = sessions.getOrCreate(connection, player.getUuid(), player.getName().getString(), address(connection));
+		ClientSession session = sessions.getOrCreate(connection, player.getUUID(), player.getName().getString(), address(connection));
 		if (session.isPlaceholder()) {
 			// Configuration events were skipped (e.g. a transfer); keep whatever the placeholder saw.
-			session.promote(player.getUuid(), player.getName().getString());
+			session.promote(player.getUUID(), player.getName().getString());
 		}
-		session.markJoined(server.getTicks());
+		session.markJoined(server.getTickCount());
 		session.advance(RulePhase.JOIN);
 		resolveBypass(session);
 		if (!session.bypassResolved() || !session.bypass()) {
 			session.setBypass(PermissionGate.hasBypass(player));
 		}
-		Consumer<Text> kick = kickAfterJoin(player, server);
+		Consumer<Component> kick = kickAfterJoin(player, server);
 		if (session.requiredCheckPending()) {
 			requireClientPart(session, kick);
 		}
@@ -351,10 +351,10 @@ public final class Detector {
 		evaluate(session, kick);
 		int delay = config.probe.delay_ticks + (config.probe.jitter_ticks > 0 ? random.nextInt(config.probe.jitter_ticks + 1) : 0);
 		ClientSession scheduled = session;
-		scheduler.schedule(server.getTicks() + delay, () -> settle(scheduled));
+		scheduler.schedule(server.getTickCount() + delay, () -> settle(scheduled));
 	}
 
-	public void onPlayRegister(ServerPlayNetworkHandler handler, List<Identifier> channels) {
+	public void onPlayRegister(ServerGamePacketListenerImpl handler, List<Identifier> channels) {
 		ClientSession session = sessions.get(connection(handler));
 		if (session == null) {
 			return;
@@ -371,22 +371,22 @@ public final class Detector {
 	 * Fabric fires JOIN while vanilla is still adding the player: a disconnect at that point removes a
 	 * player that is not listed yet, vanilla then adds it anyway, and a ghost entity stays in the world.
 	 */
-	private Consumer<Text> kickAfterJoin(ServerPlayerEntity player, MinecraftServer server) {
+	private Consumer<Component> kickAfterJoin(ServerPlayer player, MinecraftServer server) {
 		return text -> ServerQueue.later(server, () -> {
-			if (player.networkHandler.isConnectionOpen()) {
-				player.networkHandler.disconnect(text);
+			if (player.connection.isAcceptingMessages()) {
+				player.connection.disconnect(text);
 			}
 		});
 	}
 
-	public void onPlayUnregister(ServerPlayNetworkHandler handler, List<Identifier> channels) {
+	public void onPlayUnregister(ServerGamePacketListenerImpl handler, List<Identifier> channels) {
 		ClientSession session = sessions.get(connection(handler));
 		if (session != null) {
 			session.removePlayChannels(ids(channels));
 		}
 	}
 
-	public void onPlayDisconnect(ServerPlayNetworkHandler handler) {
+	public void onPlayDisconnect(ServerGamePacketListenerImpl handler) {
 		ClientSession session = sessions.remove(connection(handler));
 		if (session == null) {
 			return;
@@ -407,7 +407,7 @@ public final class Detector {
 		if (srv == null || !session.joined() || session.kicked()) {
 			return;
 		}
-		ServerPlayerEntity player = srv.getPlayerManager().getPlayer(session.uuid());
+		ServerPlayer player = srv.getPlayerList().getPlayer(session.uuid());
 		if (player == null || sessions.byUuid(session.uuid()) != session) {
 			return;
 		}
@@ -415,7 +415,7 @@ public final class Detector {
 		if (config.probe.enabled && !skipProbe(session)) {
 			startProbe(player, session, false);
 		} else {
-			evaluate(session, text -> player.networkHandler.disconnect(text));
+			evaluate(session, text -> player.connection.disconnect(text));
 			finish(session);
 		}
 	}
@@ -465,7 +465,7 @@ public final class Detector {
 	 * Starts the probe now, unless the player has a container open (the probe would close it): then
 	 * it is retried a little later, a few times, before going ahead anyway.
 	 */
-	public void startProbe(ServerPlayerEntity player, ClientSession session, boolean selfTest) {
+	public void startProbe(ServerPlayer player, ClientSession session, boolean selfTest) {
 		MinecraftServer srv = server;
 		if (session.probe() == ProbeState.PENDING) {
 			return;
@@ -473,15 +473,15 @@ public final class Detector {
 		List<ProbeKey> keys = probeKeys(selfTest);
 		if (keys.isEmpty()) {
 			session.setProbe(ProbeState.NOT_RUN);
-			evaluate(session, text -> player.networkHandler.disconnect(text));
+			evaluate(session, text -> player.connection.disconnect(text));
 			finish(session);
 			return;
 		}
-		boolean busy = player.currentScreenHandler != player.playerScreenHandler || player.isDead();
+		boolean busy = player.containerMenu != player.inventoryMenu || player.isDeadOrDying();
 		if (srv != null && busy && session.probePostpones() < MAX_PROBE_POSTPONES) {
 			session.countProbePostpone();
-			scheduler.schedule(srv.getTicks() + PROBE_POSTPONE_TICKS, () -> {
-				ServerPlayerEntity again = srv.getPlayerManager().getPlayer(session.uuid());
+			scheduler.schedule(srv.getTickCount() + PROBE_POSTPONE_TICKS, () -> {
+				ServerPlayer again = srv.getPlayerList().getPlayer(session.uuid());
 				if (again != null && sessions.byUuid(session.uuid()) == session && !session.kicked()) {
 					startProbe(again, session, selfTest);
 				}
@@ -507,8 +507,8 @@ public final class Detector {
 			// An honest client whose chunk had not arrived yet ignores the fake sign; give it one more chance.
 			session.countProbeRetry();
 			session.setProbe(ProbeState.NOT_RUN);
-			scheduler.schedule(srv.getTicks() + PROBE_RETRY_TICKS, () -> {
-				ServerPlayerEntity again = srv.getPlayerManager().getPlayer(session.uuid());
+			scheduler.schedule(srv.getTickCount() + PROBE_RETRY_TICKS, () -> {
+				ServerPlayer again = srv.getPlayerList().getPlayer(session.uuid());
 				if (again != null && sessions.byUuid(session.uuid()) == session && !session.kicked()) {
 					startProbe(again, session, false);
 				}
@@ -529,9 +529,9 @@ public final class Detector {
 		if (srv == null) {
 			return;
 		}
-		ServerPlayerEntity player = srv.getPlayerManager().getPlayer(session.uuid());
+		ServerPlayer player = srv.getPlayerList().getPlayer(session.uuid());
 		if (player != null && !session.kicked()) {
-			evaluate(session, text -> player.networkHandler.disconnect(text));
+			evaluate(session, text -> player.connection.disconnect(text));
 		}
 		finish(session);
 	}
@@ -548,11 +548,11 @@ public final class Detector {
 					session.laterBrand() == null ? "" : " laterBrand='" + Placeholders.displayBrand(session.laterBrand()) + "'");
 		}
 		if (srv != null && config.alerts.unknown_namespaces && !unknown.isEmpty() && config.alerts.in_game) {
-			Text text = Text.literal(config.messages.alert_prefix + session.name() + " has unlisted mod channels: "
-					+ String.join(", ", unknown)).formatted(Formatting.GRAY);
-			for (ServerPlayerEntity staff : srv.getPlayerManager().getPlayerList()) {
-				if (PermissionGate.canSeeAlerts(staff) && !profiles.alertsMuted(staff.getUuid())) {
-					staff.sendMessage(text);
+			Component text = Component.literal(config.messages.alert_prefix + session.name() + " has unlisted mod channels: "
+					+ String.join(", ", unknown)).withStyle(ChatFormatting.GRAY);
+			for (ServerPlayer staff : srv.getPlayerList().getPlayers()) {
+				if (PermissionGate.canSeeAlerts(staff) && !profiles.alertsMuted(staff.getUUID())) {
+					staff.sendSystemMessage(text);
 				}
 			}
 		}
@@ -587,7 +587,7 @@ public final class Detector {
 	 * (configuration phase, LuckPerms lookup not back yet) rules that would kick or ban are left
 	 * unfired, so they get their turn at join when the answer is known.
 	 */
-	private void evaluate(ClientSession session, Consumer<Text> kick) {
+	private void evaluate(ClientSession session, Consumer<Component> kick) {
 		MinecraftServer srv = server;
 		if (srv == null || session.kicked()) {
 			return;
@@ -628,19 +628,19 @@ public final class Detector {
 
 	private void onServerThread(Runnable task) {
 		MinecraftServer srv = server;
-		if (srv == null || srv.isOnThread()) {
+		if (srv == null || srv.isSameThread()) {
 			task.run();
 		} else {
 			srv.execute(task);
 		}
 	}
 
-	private static ClientConnection connection(Object handler) {
-		return ((ServerCommonNetworkHandlerAccessor) handler).clientinspector$getConnection();
+	private static Connection connection(Object handler) {
+		return ((ServerCommonPacketListenerImplAccessor) handler).clientinspector$getConnection();
 	}
 
-	private static String address(ClientConnection connection) {
-		Object addr = connection.getAddress();
+	private static String address(Connection connection) {
+		Object addr = connection.getRemoteAddress();
 		String s = addr == null ? "" : addr.toString();
 		return s.startsWith("/") ? s.substring(1) : s;
 	}

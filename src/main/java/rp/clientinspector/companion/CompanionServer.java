@@ -1,11 +1,11 @@
 package rp.clientinspector.companion;
 
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
-import net.minecraft.network.ClientConnection;
-import net.minecraft.network.packet.Packet;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerConfigurationNetworkHandler;
-import net.minecraft.server.network.ServerPlayerConfigurationTask;
+import net.minecraft.server.network.ConfigurationTask;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import org.jspecify.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
@@ -28,17 +28,17 @@ import java.util.function.Supplier;
  * not held at all. Results are applied on the server thread, where vanilla finishes its own tasks.
  */
 public final class CompanionServer {
-	private static final ServerPlayerConfigurationTask.Key TASK_KEY = new ServerPlayerConfigurationTask.Key(ClientInspector.MOD_ID + ":report");
+	private static final ConfigurationTask.Type TASK_KEY = new ConfigurationTask.Type(ClientInspector.MOD_ID + ":report");
 
 	/** Server thread; the session has its report (or TIMEOUT) and the configuration task is about to finish. */
 	public interface Listener {
-		void onCompanionResult(ServerConfigurationNetworkHandler handler, ClientSession session);
+		void onCompanionResult(ServerConfigurationPacketListenerImpl handler, ClientSession session);
 	}
 
 	private final Supplier<ClientInspectorConfig> config;
 	private final Listener listener;
 	private final SecureRandom random = new SecureRandom();
-	private final Map<ClientConnection, ReportTask> pending = new ConcurrentHashMap<>();
+	private final Map<Connection, ReportTask> pending = new ConcurrentHashMap<>();
 
 	public CompanionServer(Supplier<ClientInspectorConfig> config, Listener listener) {
 		this.config = config;
@@ -46,12 +46,12 @@ public final class CompanionServer {
 	}
 
 	/** True when the client registered the hello channel, i.e. it has the jar installed. */
-	public static boolean hasClientPart(ServerConfigurationNetworkHandler handler) {
+	public static boolean hasClientPart(ServerConfigurationPacketListenerImpl handler) {
 		return ServerConfigurationNetworking.canSend(handler, HelloPayload.ID);
 	}
 
 	/** CONFIGURE event. Queues the report task for a client with the jar; returns whether it did. */
-	public boolean start(ServerConfigurationNetworkHandler handler, ClientConnection connection, ClientSession session, MinecraftServer server) {
+	public boolean start(ServerConfigurationPacketListenerImpl handler, Connection connection, ClientSession session, MinecraftServer server) {
 		if (config.get().companion.mode == ClientInspectorConfig.CompanionMode.OFF || !hasClientPart(handler)) {
 			return false;
 		}
@@ -60,10 +60,10 @@ public final class CompanionServer {
 	}
 
 	/** Netty thread. A report only counts while its task is waiting and when it echoes the task's nonce. */
-	public void onReport(ClientConnection connection, ReportPayload report, MinecraftServer server) {
+	public void onReport(Connection connection, ReportPayload report, MinecraftServer server) {
 		ReportTask task = pending.get(connection);
 		if (task == null) {
-			ClientInspector.LOGGER.debug("Ignoring a client part report nobody asked for from {}", connection.getAddress());
+			ClientInspector.LOGGER.debug("Ignoring a client part report nobody asked for from {}", connection.getRemoteAddress());
 			return;
 		}
 		if (!task.nonce.equals(report.nonce())) {
@@ -78,22 +78,22 @@ public final class CompanionServer {
 	}
 
 	/** The connection closed during the configuration phase. */
-	public void forget(ClientConnection connection) {
+	public void forget(Connection connection) {
 		ReportTask task = pending.remove(connection);
 		if (task != null) {
 			task.done.set(true);
 		}
 	}
 
-	private final class ReportTask implements ServerPlayerConfigurationTask {
-		private final ServerConfigurationNetworkHandler handler;
-		private final ClientConnection connection;
+	private final class ReportTask implements ConfigurationTask {
+		private final ServerConfigurationPacketListenerImpl handler;
+		private final Connection connection;
 		private final ClientSession session;
 		private final MinecraftServer server;
 		private final UUID nonce;
 		private final AtomicBoolean done = new AtomicBoolean();
 
-		ReportTask(ServerConfigurationNetworkHandler handler, ClientConnection connection, ClientSession session, MinecraftServer server, UUID nonce) {
+		ReportTask(ServerConfigurationPacketListenerImpl handler, Connection connection, ClientSession session, MinecraftServer server, UUID nonce) {
 			this.handler = handler;
 			this.connection = connection;
 			this.session = session;
@@ -103,7 +103,7 @@ public final class CompanionServer {
 
 		/** Runs when the task becomes current, on whichever thread finished the previous one. */
 		@Override
-		public void sendPacket(Consumer<Packet<?>> sender) {
+		public void start(Consumer<Packet<?>> sender) {
 			ClientInspectorConfig cfg = config.get();
 			pending.put(connection, this);
 			sender.accept(ServerConfigurationNetworking.createS2CPacket(
@@ -112,7 +112,7 @@ public final class CompanionServer {
 		}
 
 		@Override
-		public Key getKey() {
+		public Type type() {
 			return TASK_KEY;
 		}
 
@@ -122,7 +122,7 @@ public final class CompanionServer {
 				return;
 			}
 			pending.remove(connection, this);
-			if (!handler.isConnectionOpen()) {
+			if (!handler.isAcceptingMessages()) {
 				return;
 			}
 			if (report != null) {
@@ -133,7 +133,7 @@ public final class CompanionServer {
 						config.get().companion.timeout_ticks);
 			}
 			listener.onCompanionResult(handler, session);
-			if (session.kicked() || !handler.isConnectionOpen()) {
+			if (session.kicked() || !handler.isAcceptingMessages()) {
 				return;
 			}
 			try {

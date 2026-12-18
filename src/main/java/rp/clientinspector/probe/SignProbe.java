@@ -1,27 +1,27 @@
 package rp.clientinspector.probe;
 
 import com.mojang.serialization.DataResult;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.SignBlockEntity;
-import net.minecraft.block.entity.SignText;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.c2s.play.UpdateSignC2SPacket;
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
-import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
-import net.minecraft.network.packet.s2c.play.CloseScreenS2CPacket;
-import net.minecraft.network.packet.s2c.play.SignEditorOpenS2CPacket;
-import net.minecraft.registry.RegistryOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
+import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
+import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayNetworkHandler;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jspecify.annotations.Nullable;
 import rp.clientinspector.ClientInspector;
 import rp.clientinspector.ClientInspectorConfig;
@@ -85,10 +85,10 @@ public final class SignProbe implements ProbeRunner {
 	// ------------------------------------------------------------------ server thread
 
 	@Override
-	public void start(ServerPlayerEntity player, ClientSession session, List<ProbeKey> keys) {
-		MinecraftServer srv = player.getEntityWorld().getServer();
+	public void start(ServerPlayer player, ClientSession session, List<ProbeKey> keys) {
+		MinecraftServer srv = player.level().getServer();
 		server = srv;
-		Pending previous = pending.get(player.getUuid());
+		Pending previous = pending.get(player.getUUID());
 		if (previous != null && !previous.finished) {
 			// Never run two probes at once: the in-flight batch keeps its nonce and finishes on its own.
 			ClientInspector.LOGGER.debug("Probe already pending for {}; ignoring new request", session.name());
@@ -113,51 +113,51 @@ public final class SignProbe implements ProbeRunner {
 			detector.get().onProbeFinished(session, ProbeState.NOT_RUN, Map.of());
 			return;
 		}
-		pending.put(player.getUuid(), p);
+		pending.put(player.getUUID(), p);
 		sendNextBatch(player, p);
 	}
 
-	private void sendNextBatch(ServerPlayerEntity player, Pending p) {
+	private void sendNextBatch(ServerPlayer player, Pending p) {
 		List<ProbeKey> keys = p.batches.poll();
 		if (keys == null) {
-			finish(player.getUuid(), p, false);
+			finish(player.getUUID(), p, false);
 			return;
 		}
-		ServerWorld world = player.getEntityWorld();
+		ServerLevel world = player.level();
 		BlockPos pos = choosePosition(player, world);
 		BlockState original = world.getBlockState(pos);
-		BlockState signState = Blocks.OAK_SIGN.getDefaultState();
+		BlockState signState = Blocks.OAK_SIGN.defaultBlockState();
 		String nonce = nonce();
 
 		SignText text = new SignText();
 		for (int i = 0; i < keys.size(); i++) {
-			text = text.withMessage(i, keys.get(i).toText());
+			text = text.setMessage(i, keys.get(i).toText());
 		}
-		text = text.withMessage(LINES - 1, Text.literal(nonce));
+		text = text.setMessage(LINES - 1, Component.literal(nonce));
 
 		p.currentKeys = keys;
 		p.currentNonce = nonce;
-		p.deadlineTick = world.getServer().getTicks() + config.get().probe.timeout_ticks;
+		p.deadlineTick = world.getServer().getTickCount() + config.get().probe.timeout_ticks;
 
-		ServerPlayNetworkHandler nh = player.networkHandler;
+		ServerGamePacketListenerImpl nh = player.connection;
 		try {
-			BlockEntityUpdateS2CPacket textPacket = signPacket(world, pos, signState, text);
-			nh.sendPacket(new BlockUpdateS2CPacket(pos, signState));
-			nh.sendPacket(textPacket);
-			nh.sendPacket(new SignEditorOpenS2CPacket(pos, true));
+			ClientboundBlockEntityDataPacket textPacket = signPacket(world, pos, signState, text);
+			nh.send(new ClientboundBlockUpdatePacket(pos, signState));
+			nh.send(textPacket);
+			nh.send(new ClientboundOpenSignEditorPacket(pos, true));
 			// Closing in the same tick removes the editor before a frame is drawn and makes the client send the lines.
-			nh.sendPacket(new CloseScreenS2CPacket(0));
-			nh.sendPacket(new BlockUpdateS2CPacket(pos, original));
+			nh.send(new ClientboundContainerClosePacket(0));
+			nh.send(new ClientboundBlockUpdatePacket(pos, original));
 			BlockEntity realEntity = world.getBlockEntity(pos);
 			if (realEntity != null) {
-				Packet<?> update = realEntity.toUpdatePacket();
+				Packet<?> update = realEntity.getUpdatePacket();
 				if (update != null) {
-					nh.sendPacket(update);
+					nh.send(update);
 				}
 			}
 		} catch (RuntimeException e) {
 			ClientInspector.LOGGER.error("Probe send failed for {}", p.session.name(), e);
-			finish(player.getUuid(), p, true);
+			finish(player.getUUID(), p, true);
 		}
 	}
 
@@ -165,19 +165,19 @@ public final class SignProbe implements ProbeRunner {
 	 * Builds the sign's update packet from NBT we encode ourselves. The block entity only lends its
 	 * type, position and registry access; its text is never set, so no listener or chunk is touched.
 	 */
-	private static BlockEntityUpdateS2CPacket signPacket(ServerWorld world, BlockPos pos, BlockState signState, SignText front) {
+	private static ClientboundBlockEntityDataPacket signPacket(ServerLevel world, BlockPos pos, BlockState signState, SignText front) {
 		SignBlockEntity carrier = new SignBlockEntity(pos, signState);
-		carrier.setWorld(world);
-		RegistryOps<NbtElement> ops = world.getRegistryManager().getOps(NbtOps.INSTANCE);
-		NbtCompound nbt = new NbtCompound();
+		carrier.setLevel(world);
+		RegistryOps<Tag> ops = world.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+		CompoundTag nbt = new CompoundTag();
 		nbt.put("front_text", encode(ops, front));
 		nbt.put("back_text", encode(ops, new SignText()));
 		nbt.putBoolean("is_waxed", false);
-		return BlockEntityUpdateS2CPacket.create(carrier, (be, registries) -> nbt);
+		return ClientboundBlockEntityDataPacket.create(carrier, (be, registries) -> nbt);
 	}
 
-	private static NbtElement encode(RegistryOps<NbtElement> ops, SignText text) {
-		DataResult<NbtElement> result = SignText.CODEC.encodeStart(ops, text);
+	private static Tag encode(RegistryOps<Tag> ops, SignText text) {
+		DataResult<Tag> result = SignText.DIRECT_CODEC.encodeStart(ops, text);
 		return result.getOrThrow();
 	}
 
@@ -190,11 +190,11 @@ public final class SignProbe implements ProbeRunner {
 	}
 
 	/** A block in the player's own chunk column, below their feet, preferably without a block entity. */
-	private BlockPos choosePosition(ServerPlayerEntity player, ServerWorld world) {
-		BlockPos feet = player.getBlockPos();
+	private BlockPos choosePosition(ServerPlayer player, ServerLevel world) {
+		BlockPos feet = player.blockPosition();
 		int offset = config.get().probe.y_offset;
-		int minY = world.getBottomY() + 1;
-		int maxY = world.getTopYInclusive() - 1;
+		int minY = world.getMinY() + 1;
+		int maxY = world.getMaxY() - 1;
 		BlockPos fallback = null;
 		for (int attempt = 0; attempt < 12; attempt++) {
 			int delta = attempt % 2 == 0 ? -(attempt / 2) : (attempt + 1) / 2;
@@ -219,7 +219,7 @@ public final class SignProbe implements ProbeRunner {
 		if (pending.isEmpty()) {
 			return;
 		}
-		int now = server.getTicks();
+		int now = server.getTickCount();
 		for (Map.Entry<UUID, Pending> e : pending.entrySet()) {
 			Pending p = e.getValue();
 			if (!p.finished && p.currentKeys != null && now > p.deadlineTick) {
@@ -257,18 +257,18 @@ public final class SignProbe implements ProbeRunner {
 	// ------------------------------------------------------------------ network thread
 
 	@Override
-	public boolean onSignUpdate(ServerPlayNetworkHandler handler, UpdateSignC2SPacket packet) {
-		ServerPlayerEntity player = handler.player;
+	public boolean onSignUpdate(ServerGamePacketListenerImpl handler, ServerboundSignUpdatePacket packet) {
+		ServerPlayer player = handler.player;
 		if (player == null) {
 			return false;
 		}
-		Pending p = pending.get(player.getUuid());
+		Pending p = pending.get(player.getUUID());
 		if (p == null || p.finished) {
 			return false;
 		}
 		List<ProbeKey> keys = p.currentKeys;
 		String nonce = p.currentNonce;
-		String[] lines = packet.getText();
+		String[] lines = packet.getLines();
 		if (keys == null || nonce == null || lines == null || lines.length < LINES) {
 			return false;
 		}
@@ -286,9 +286,9 @@ public final class SignProbe implements ProbeRunner {
 		p.currentNonce = null;
 		MinecraftServer srv = server;
 		if (srv != null) {
-			UUID uuid = player.getUuid();
+			UUID uuid = player.getUUID();
 			srv.execute(() -> {
-				ServerPlayerEntity online = srv.getPlayerManager().getPlayer(uuid);
+				ServerPlayer online = srv.getPlayerList().getPlayer(uuid);
 				if (online == null || p.finished) {
 					finish(uuid, p, false);
 					return;

@@ -2,7 +2,7 @@ package rp.clientinspector;
 
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
-import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 import rp.clientinspector.companion.CompanionProtocol;
 import rp.clientinspector.companion.HelloPayload;
@@ -24,7 +24,7 @@ class CompanionProtocolTest {
 	private static final String HASH = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
 	private static ReportPayload roundTrip(ReportPayload report) {
-		PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		try {
 			ReportPayload.CODEC.encode(buf, report);
 			ReportPayload decoded = ReportPayload.CODEC.decode(buf);
@@ -55,7 +55,7 @@ class CompanionProtocolTest {
 	@Test
 	void helloSurvivesTheWire() {
 		HelloPayload hello = new HelloPayload(CompanionProtocol.VERSION, NONCE, "optional", "https://modrinth.com/mod/client-inspector");
-		PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		try {
 			HelloPayload.CODEC.encode(buf, hello);
 			assertEquals(hello, HelloPayload.CODEC.decode(buf));
@@ -111,7 +111,7 @@ class CompanionProtocolTest {
 	void decoderRefusesMoreModsThanTheLimit() {
 		ReportPayload tooMany = new ReportPayload(CompanionProtocol.VERSION, NONCE, "0.18.4", "1.21.11",
 				mods(CompanionProtocol.MAX_MODS + 1, false), false);
-		PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		try {
 			ReportPayload.CODEC.encode(buf, tooMany);
 			assertThrows(DecoderException.class, () -> ReportPayload.CODEC.decode(buf));

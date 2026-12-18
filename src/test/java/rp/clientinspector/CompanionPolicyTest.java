@@ -1,6 +1,6 @@
 package rp.clientinspector;
 
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 import rp.clientinspector.ClientInspectorConfig.CompanionMode;
 import rp.clientinspector.companion.CompanionPolicy;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Required mode decisions, applied to real sessions with a fake kick handler. */
 class CompanionPolicyTest {
-	private final List<Text> kicks = new ArrayList<>();
+	private final List<Component> kicks = new ArrayList<>();
 
 	private static ClientSession session(CompanionState state, Boolean bypass) {
 		ClientSession session = new ClientSession(UUID.randomUUID(), "Rpipi", "127.0.0.1:50000", 0L);

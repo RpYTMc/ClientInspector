@@ -2,9 +2,9 @@ package rp.clientinspector;
 
 import com.mojang.authlib.GameProfile;
 import me.lucko.fabric.api.permissions.v0.Permissions;
-import net.minecraft.command.permission.PermissionLevel;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -24,15 +24,15 @@ public final class PermissionGate {
 	private PermissionGate() {
 	}
 
-	public static Predicate<ServerCommandSource> admin() {
+	public static Predicate<CommandSourceStack> admin() {
 		return Permissions.require(ADMIN, PermissionLevel.GAMEMASTERS);
 	}
 
-	public static boolean canSeeAlerts(ServerPlayerEntity player) {
+	public static boolean canSeeAlerts(ServerPlayer player) {
 		return Permissions.check(player, ALERTS, PermissionLevel.GAMEMASTERS);
 	}
 
-	public static boolean hasBypass(ServerPlayerEntity player) {
+	public static boolean hasBypass(ServerPlayer player) {
 		return Permissions.check(player, BYPASS, false);
 	}
 

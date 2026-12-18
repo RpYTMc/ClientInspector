@@ -70,7 +70,7 @@ public class ClientInspector implements ModInitializer {
 		S2CPlayChannelEvents.UNREGISTER.register((handler, sender, server, channels) -> d.onPlayUnregister(handler, channels));
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-			if (environment.dedicated) {
+			if (environment.includeDedicated) {
 				ClientInspectorCommand.register(dispatcher, d);
 			}
 		});

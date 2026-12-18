@@ -2,7 +2,7 @@ package rp.clientinspector.companion;
 
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,7 +61,7 @@ public final class CompanionProtocol {
 	}
 
 	public static int encodedSize(ReportPayload report) {
-		PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		try {
 			ReportPayload.CODEC.encode(buf, report);
 			return buf.readableBytes();
@@ -71,7 +71,7 @@ public final class CompanionProtocol {
 	}
 
 	private static int encodedSize(ReportedMod mod) {
-		PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+		FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
 		try {
 			ReportPayload.writeMod(buf, mod);
 			return buf.readableBytes();
